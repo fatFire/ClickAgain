@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 SwiftUI、AppKit、App/AppState、Core/ReleaseUpdater、StatusBadgeView 与 StudioAttributionView
-// [OUTPUT]: 提供极简高级苹果风格的菜单栏弹出面板 MenuBarPopoverView（支持双模式卡片、实时检查更新、一键更新与退出应用）
+// [OUTPUT]: 提供极简高级苹果风格的菜单栏弹出面板 MenuBarPopoverView（双模式卡片、全部最小化快捷键开关、实时检查更新、一键更新与退出应用）
 // [POS]: UI 模块的主交互入口，由 ClickAgainApp 的 MenuBarExtra 呈现
 // [PROTOCOL]: Update this header on change, then check GEMINI.md
 
@@ -336,6 +336,34 @@ struct MenuBarPopoverView: View {
                 .opacity(0.45)
                 .padding(.horizontal, 12)
 
+            HStack(spacing: 9) {
+                Image(systemName: "keyboard")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 18)
+
+                Text("全部最小化")
+                    .font(.system(size: 12.5, weight: .medium))
+
+                Spacer()
+
+                Text(appState.minimizeAllHotkeyPreset.displaySymbol)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+
+                Toggle("", isOn: $appState.minimizeAllHotkeyEnabled)
+                    .toggleStyle(.switch)
+                    .labelsHidden()
+                    .controlSize(.mini)
+                    .accessibilityLabel("启用全部最小化快捷键")
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+
+            Divider()
+                .opacity(0.45)
+                .padding(.horizontal, 12)
+
             Button {
                 appState.checkForUpdates()
             } label: {
@@ -479,6 +507,8 @@ struct MenuBarPopoverView: View {
             "\(record.appName) 当前无可见窗口"
         case .skippedFullscreenOnly:
             "已跳过全屏窗口 \(record.appName)"
+        case .restored(let count):
+            "已还原 \(record.appName)（\(count) 个窗口）"
         case .failed:
             "操作 \(record.appName) 失败"
         }

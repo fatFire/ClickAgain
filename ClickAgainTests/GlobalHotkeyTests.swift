@@ -1,0 +1,67 @@
+// [INPUT]: 依赖 Testing 框架、Carbon.HIToolbox (kVK 键码与修饰键常量) 与 @testable import ClickAgain
+// [OUTPUT]: 验证 GlobalHotkeyPreset 键码/修饰键映射、展示符号唯一性与全部最小化快捷键偏好持久化默认值
+// [POS]: ClickAgainTests 模块的全局热键单元测试集
+// [PROTOCOL]: Update this header on change, then check GEMINI.md
+
+import Carbon.HIToolbox
+import Foundation
+import Testing
+@testable import ClickAgain
+
+// ============================================================================
+// 全部最小化快捷键预设单元测试
+// ============================================================================
+
+@Suite("GlobalHotkeyPreset 快捷键预设")
+struct GlobalHotkeyPresetTests {
+
+    @Test("预设键码与修饰键掩码正确映射 Carbon 常量")
+    func presetCarbonMappings() {
+        #expect(GlobalHotkeyPreset.controlOptionEscape.carbonKeyCode == UInt32(kVK_Escape))
+        #expect(GlobalHotkeyPreset.commandOptionControlEscape.carbonKeyCode == UInt32(kVK_Escape))
+        #expect(GlobalHotkeyPreset.commandOptionControlM.carbonKeyCode == UInt32(kVK_ANSI_M))
+        #expect(GlobalHotkeyPreset.controlOptionEscape.carbonModifiers == UInt32(controlKey | optionKey))
+        #expect(GlobalHotkeyPreset.commandOptionControlM.carbonModifiers == UInt32(cmdKey | optionKey | controlKey))
+        #expect(
+            GlobalHotkeyPreset.commandOptionControlEscape.carbonModifiers
+                == UInt32(cmdKey | optionKey | controlKey)
+        )
+    }
+
+    @Test("展示符号互不相同且与原始值一一对应")
+    func presetDisplaySymbolsAndRawValues() {
+        let symbols = Set(GlobalHotkeyPreset.allCases.map(\.displaySymbol))
+        #expect(symbols.count == GlobalHotkeyPreset.allCases.count)
+        #expect(GlobalHotkeyPreset(rawValue: "controlOptionEscape") == .controlOptionEscape)
+        #expect(GlobalHotkeyPreset(rawValue: "commandOptionControlM") == .commandOptionControlM)
+        #expect(GlobalHotkeyPreset(rawValue: "unknown-preset") == nil)
+    }
+}
+
+// ============================================================================
+// 全部最小化快捷键偏好持久化测试
+// ============================================================================
+
+@Suite("全部最小化快捷键偏好持久化")
+@MainActor
+struct GlobalHotkeyPreferencesTests {
+
+    @Test("快捷键默认关闭、预设默认 ⌃⌥Esc，写入后能正确还原")
+    func hotkeyPreferencesRoundTrip() throws {
+        let suiteName = "com.clickagain.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = PreferencesStore(defaults: defaults)
+        #expect(store.minimizeAllHotkeyEnabled == false)
+        #expect(store.minimizeAllHotkeyPreset == .controlOptionEscape)
+
+        store.minimizeAllHotkeyEnabled = true
+        store.minimizeAllHotkeyPreset = .commandOptionControlM
+
+        let reloaded = PreferencesStore(defaults: defaults)
+        #expect(reloaded.minimizeAllHotkeyEnabled == true)
+        #expect(reloaded.minimizeAllHotkeyPreset == .commandOptionControlM)
+        #expect(reloaded.minimizeAllHotkeyPreset.carbonKeyCode == UInt32(kVK_ANSI_M))
+    }
+}

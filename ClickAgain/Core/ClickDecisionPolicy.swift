@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Core/DockClickModels 中的值类型与配置定义
-// [OUTPUT]: 提供无副作用的 Dock 点击判定规则、三层应用匹配算法与屏幕边缘预过滤函数
+// [OUTPUT]: 提供无副作用的 Dock 点击判定规则、三层应用匹配算法、屏幕边缘预过滤与最小化窗口还原判定函数
 // [POS]: Core 模块的纯业务逻辑核心，被 DockClickEngine 调用并由 ClickDecisionPolicyTests 覆盖测试
 // [PROTOCOL]: Update this header on change, then check GEMINI.md
 
@@ -150,6 +150,100 @@ enum ClickDecisionPolicy {
         }
 
         return .perform(target: downRecord.frontmostApp, behavior: config.behavior)
+    }
+
+    // ========================================================================
+    // 最小化窗口还原判定（再次点击 Dock 图标时一次性还原全部窗口）
+    // ========================================================================
+
+    /// 允许进入“还原候选”评估的忽略原因：本次点击不会触发收起动作，
+    /// 但被点击的应用可能带有 ClickAgain 最小化的窗口，应进入还原跟踪。
+    static let restoreEligibleReasons: Set<IgnoreReason> = [
+        .notFrontmostApp,
+        .noVisibleWindow,
+        .appAlreadyHidden
+    ]
+
+    /// 评估一次被忽略的 Dock 按下是否应进入“还原全部窗口”候选跟踪。
+    /// 仅当被点击图标对应的应用存在 ClickAgain 登记的最小化窗口时成立。
+    static func evaluateRestoreMouseDown(
+        location: CGPoint,
+        timestamp: TimeInterval,
+        clickCount: Int64,
+        modifiers: ModifierMask,
+        dockItem: DockItemInfo?,
+        ignoredReason: IgnoreReason,
+        restorableApps: [RunningAppSnapshot],
+        config: ClickPolicyConfig
+    ) -> Result<RestoreCandidateRecord, IgnoreReason> {
+        guard config.isEnabled else {
+            return .failure(.disabled)
+        }
+        guard restoreEligibleReasons.contains(ignoredReason) else {
+            return .failure(ignoredReason)
+        }
+        guard modifiers.intersection(.anyBlockingModifier).isEmpty else {
+            return .failure(.modifierHeld)
+        }
+        guard clickCount == 1 else {
+            return .failure(.notSingleClick)
+        }
+        guard let dockItem, dockItem.isApplicationDockItem else {
+            return .failure(.notDockApplicationItem)
+        }
+        guard dockItem.isRunning else {
+            return .failure(.appNotRunning)
+        }
+        guard let target = restorableApps.first(where: { matches(dockItem: dockItem, runningApp: $0) }) else {
+            return .failure(.noTrackedWindows)
+        }
+
+        return .success(
+            RestoreCandidateRecord(
+                location: location,
+                timestamp: timestamp,
+                targetApp: target,
+                dockItem: dockItem
+            )
+        )
+    }
+
+    /// 评估还原候选的抬起事件是否构成一次有效的“还原全部窗口”点击。
+    static func evaluateRestoreMouseUp(
+        candidateRecord: RestoreCandidateRecord,
+        upLocation: CGPoint,
+        upTimestamp: TimeInterval,
+        modifiers: ModifierMask,
+        releaseDockItem: DockItemInfo?,
+        config: ClickPolicyConfig
+    ) -> Result<RunningAppSnapshot, IgnoreReason> {
+        guard config.isEnabled else {
+            return .failure(.disabled)
+        }
+        guard modifiers.intersection(.anyBlockingModifier).isEmpty else {
+            return .failure(.modifierHeld)
+        }
+
+        let dragDistance = hypot(
+            upLocation.x - candidateRecord.location.x,
+            upLocation.y - candidateRecord.location.y
+        )
+        guard dragDistance <= config.maxDragDistance else {
+            return .failure(.dragExceeded)
+        }
+
+        let duration = upTimestamp - candidateRecord.timestamp
+        guard duration >= 0, duration <= config.maxClickDuration else {
+            return .failure(.longPressExceeded)
+        }
+
+        guard let releaseDockItem,
+              releaseDockItem.isApplicationDockItem,
+              matches(dockItem: releaseDockItem, runningApp: candidateRecord.targetApp) else {
+            return .failure(.differentDockItemOnRelease)
+        }
+
+        return .success(candidateRecord.targetApp)
     }
 
     // ========================================================================

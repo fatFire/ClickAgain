@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Testing 框架与 @testable import ClickAgain 核心判定与持久化模块
-// [OUTPUT]: 验证 ClickDecisionPolicy、三层应用匹配、边缘预过滤与 PreferencesStore 的全部边界场景
+// [OUTPUT]: 验证 ClickDecisionPolicy、三层应用匹配、边缘预过滤、最小化窗口还原判定与 PreferencesStore 的全部边界场景
 // [POS]: ClickAgainTests 单元测试模块的核心测试集
 // [PROTOCOL]: Update this header on change, then check GEMINI.md
 
@@ -310,6 +310,283 @@ struct ClickDecisionPolicyTests {
         #expect(ClickDecisionPolicy.isNearAnyScreenEdge(point: CGPoint(x: 860, y: 1080), screenBounds: screens))
         #expect(ClickDecisionPolicy.isNearAnyScreenEdge(point: CGPoint(x: 40, y: 500), screenBounds: screens))
         #expect(ClickDecisionPolicy.isNearAnyScreenEdge(point: CGPoint(x: 1690, y: 500), screenBounds: screens))
+    }
+}
+
+// ============================================================================
+// 最小化窗口还原判定单元测试
+// ============================================================================
+
+@Suite("Dock 点击还原判定逻辑")
+struct RestoreClickPolicyTests {
+
+    private let mailApp = RunningAppSnapshot(
+        processIdentifier: 4201,
+        bundleIdentifier: "com.apple.mail",
+        bundleURL: URL(fileURLWithPath: "/System/Applications/Mail.app"),
+        localizedName: "邮件",
+        isHidden: false
+    )
+
+    private let finderApp = RunningAppSnapshot(
+        processIdentifier: 4302,
+        bundleIdentifier: "com.apple.finder",
+        bundleURL: URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app"),
+        localizedName: "访达",
+        isHidden: false
+    )
+
+    private let mailDockItem = DockItemInfo(
+        title: "邮件",
+        bundleURL: URL(fileURLWithPath: "/System/Applications/Mail.app"),
+        resolvedBundleIdentifier: "com.apple.mail",
+        isRunning: true,
+        subrole: "AXApplicationDockItem"
+    )
+
+    // --------------------------------------------------------------------
+    // 正常还原路径
+    // --------------------------------------------------------------------
+
+    @Test("点击存在已最小化窗口的后台应用图标时进入还原候选并在抬起后还原")
+    func backgroundDockClickBecomesRestoreCandidate() throws {
+        let candidate = ClickDecisionPolicy.evaluateRestoreMouseDown(
+            location: CGPoint(x: 500, y: 1050),
+            timestamp: 100.0,
+            clickCount: 1,
+            modifiers: [],
+            dockItem: mailDockItem,
+            ignoredReason: .notFrontmostApp,
+            restorableApps: [mailApp],
+            config: .default
+        )
+
+        let record = try candidate.get()
+        #expect(record.targetApp == mailApp)
+
+        let decision = ClickDecisionPolicy.evaluateRestoreMouseUp(
+            candidateRecord: record,
+            upLocation: CGPoint(x: 501, y: 1051),
+            upTimestamp: 100.15,
+            modifiers: [],
+            releaseDockItem: mailDockItem,
+            config: .default
+        )
+        #expect(try decision.get() == mailApp)
+    }
+
+    @Test("前台应用无可见窗口时的按下失败原因同样可进入还原候选")
+    func noVisibleWindowFrontmostAppIsRestoreEligible() throws {
+        let evaluation = ClickDecisionPolicy.evaluateMouseDown(
+            location: CGPoint(x: 500, y: 1050),
+            timestamp: 100.0,
+            clickCount: 1,
+            modifiers: [],
+            dockItem: mailDockItem,
+            frontmostApp: mailApp,
+            hasVisibleWindow: false,
+            config: .default
+        )
+
+        guard case .failure(let reason) = evaluation else {
+            Issue.record("前台应用无可见窗口时应判定失败")
+            return
+        }
+        #expect(reason == .noVisibleWindow)
+        #expect(ClickDecisionPolicy.restoreEligibleReasons.contains(reason))
+
+        let candidate = ClickDecisionPolicy.evaluateRestoreMouseDown(
+            location: CGPoint(x: 500, y: 1050),
+            timestamp: 100.0,
+            clickCount: 1,
+            modifiers: [],
+            dockItem: mailDockItem,
+            ignoredReason: reason,
+            restorableApps: [mailApp],
+            config: .default
+        )
+        #expect(try candidate.get().targetApp == mailApp)
+    }
+
+    @Test("无 Bundle ID 的 Dock 图标可通过本地化名称匹配到已登记应用")
+    func restoreMatchesTrackedAppByLocalizedTitle() throws {
+        let titleOnlyDockItem = DockItemInfo(
+            title: "邮件",
+            bundleURL: nil,
+            resolvedBundleIdentifier: nil,
+            isRunning: true,
+            subrole: "AXApplicationDockItem"
+        )
+
+        let candidate = ClickDecisionPolicy.evaluateRestoreMouseDown(
+            location: CGPoint(x: 500, y: 1050),
+            timestamp: 100.0,
+            clickCount: 1,
+            modifiers: [],
+            dockItem: titleOnlyDockItem,
+            ignoredReason: .notFrontmostApp,
+            restorableApps: [finderApp, mailApp],
+            config: .default
+        )
+        #expect(try candidate.get().targetApp == mailApp)
+    }
+
+    // --------------------------------------------------------------------
+    // 还原候选拒绝路径
+    // --------------------------------------------------------------------
+
+    @Test("不适用的忽略原因、修饰键与双击均不会进入还原候选")
+    func restoreCandidateRejections() {
+        let cases: [(reason: IgnoreReason, modifiers: ModifierMask, clickCount: Int64, expected: IgnoreReason)] = [
+            (.excludedApp, [], 1, .excludedApp),
+            (.modifierHeld, [], 1, .modifierHeld),
+            (.notFrontmostApp, .command, 1, .modifierHeld),
+            (.notFrontmostApp, .option, 1, .modifierHeld),
+            (.notFrontmostApp, [], 2, .notSingleClick),
+            (.notDockApplicationItem, [], 1, .notDockApplicationItem)
+        ]
+
+        for testCase in cases {
+            let result = ClickDecisionPolicy.evaluateRestoreMouseDown(
+                location: CGPoint(x: 500, y: 1050),
+                timestamp: 100.0,
+                clickCount: testCase.clickCount,
+                modifiers: testCase.modifiers,
+                dockItem: mailDockItem,
+                ignoredReason: testCase.reason,
+                restorableApps: [mailApp],
+                config: .default
+            )
+            guard case .failure(let reason) = result else {
+                Issue.record("组合 \(testCase) 应被拒绝")
+                continue
+            }
+            #expect(reason == testCase.expected)
+        }
+    }
+
+    @Test("点击未登记最小化窗口的应用图标时不进入还原候选")
+    func restoreRequiresTrackedWindows() throws {
+        let result = ClickDecisionPolicy.evaluateRestoreMouseDown(
+            location: CGPoint(x: 500, y: 1050),
+            timestamp: 100.0,
+            clickCount: 1,
+            modifiers: [],
+            dockItem: mailDockItem,
+            ignoredReason: .notFrontmostApp,
+            restorableApps: [],
+            config: .default
+        )
+
+        guard case .failure(let reason) = result else {
+            Issue.record("无登记应用时应判定失败")
+            return
+        }
+        #expect(reason == .noTrackedWindows)
+    }
+
+    @Test("主开关关闭时即使存在登记应用也不进入还原候选")
+    func restoreRespectsMasterSwitch() throws {
+        var config = ClickPolicyConfig.default
+        config.isEnabled = false
+
+        let result = ClickDecisionPolicy.evaluateRestoreMouseDown(
+            location: CGPoint(x: 500, y: 1050),
+            timestamp: 100.0,
+            clickCount: 1,
+            modifiers: [],
+            dockItem: mailDockItem,
+            ignoredReason: .notFrontmostApp,
+            restorableApps: [mailApp],
+            config: config
+        )
+
+        guard case .failure(let reason) = result else {
+            Issue.record("主开关关闭时应判定失败")
+            return
+        }
+        #expect(reason == .disabled)
+    }
+
+    // --------------------------------------------------------------------
+    // 还原抬起重约束
+    // --------------------------------------------------------------------
+
+    @Test("拖拽、长按、修饰键与松手到其他图标均不会触发还原")
+    func restoreMouseUpRejections() throws {
+        let record = try ClickDecisionPolicy.evaluateRestoreMouseDown(
+            location: CGPoint(x: 500, y: 1050),
+            timestamp: 100.0,
+            clickCount: 1,
+            modifiers: [],
+            dockItem: mailDockItem,
+            ignoredReason: .notFrontmostApp,
+            restorableApps: [mailApp],
+            config: .default
+        ).get()
+
+        let dragExceeded = ClickDecisionPolicy.evaluateRestoreMouseUp(
+            candidateRecord: record,
+            upLocation: CGPoint(x: 520, y: 1060),
+            upTimestamp: 100.1,
+            modifiers: [],
+            releaseDockItem: mailDockItem,
+            config: .default
+        )
+        guard case .failure(let dragReason) = dragExceeded else {
+            Issue.record("拖拽超限应被拒绝")
+            return
+        }
+        #expect(dragReason == .dragExceeded)
+
+        let longPress = ClickDecisionPolicy.evaluateRestoreMouseUp(
+            candidateRecord: record,
+            upLocation: CGPoint(x: 501, y: 1051),
+            upTimestamp: 100.9,
+            modifiers: [],
+            releaseDockItem: mailDockItem,
+            config: .default
+        )
+        guard case .failure(let longPressReason) = longPress else {
+            Issue.record("长按超限应被拒绝")
+            return
+        }
+        #expect(longPressReason == .longPressExceeded)
+
+        let modifierHeld = ClickDecisionPolicy.evaluateRestoreMouseUp(
+            candidateRecord: record,
+            upLocation: CGPoint(x: 501, y: 1051),
+            upTimestamp: 100.15,
+            modifiers: .option,
+            releaseDockItem: mailDockItem,
+            config: .default
+        )
+        guard case .failure(let modifierReason) = modifierHeld else {
+            Issue.record("修饰键应被拒绝")
+            return
+        }
+        #expect(modifierReason == .modifierHeld)
+
+        let finderDockItem = DockItemInfo(
+            title: "访达",
+            bundleURL: URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app"),
+            resolvedBundleIdentifier: "com.apple.finder",
+            isRunning: true,
+            subrole: "AXApplicationDockItem"
+        )
+        let differentItem = ClickDecisionPolicy.evaluateRestoreMouseUp(
+            candidateRecord: record,
+            upLocation: CGPoint(x: 501, y: 1051),
+            upTimestamp: 100.15,
+            modifiers: [],
+            releaseDockItem: finderDockItem,
+            config: .default
+        )
+        guard case .failure(let differentReason) = differentItem else {
+            Issue.record("松手到其他图标应被拒绝")
+            return
+        }
+        #expect(differentReason == .differentDockItemOnRelease)
     }
 }
 

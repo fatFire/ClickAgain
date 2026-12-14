@@ -123,6 +123,15 @@ struct MouseDownRecord: Sendable, Equatable {
     let dockItem: DockItemInfo
 }
 
+/// 一次 Dock 点击“还原候选”的追踪记录：点击存在 ClickAgain 最小化窗口的应用图标时，
+/// 用于在抬起后一次性还原全部由 ClickAgain 最小化的窗口。
+struct RestoreCandidateRecord: Sendable, Equatable {
+    let location: CGPoint
+    let timestamp: TimeInterval
+    let targetApp: RunningAppSnapshot
+    let dockItem: DockItemInfo
+}
+
 /// 鼠标抬起时的最终判定结果。
 enum ClickDecision: Sendable, Equatable {
     case perform(target: RunningAppSnapshot, behavior: MinimizeBehavior)
@@ -144,6 +153,7 @@ enum IgnoreReason: String, Error, Sendable, Equatable {
     case longPressExceeded
     case differentDockItemOnRelease
     case cooldownActive
+    case noTrackedWindows
 }
 
 // ============================================================================
@@ -177,6 +187,7 @@ enum WindowActionResult: Sendable, Equatable {
     case hidApplication
     case skippedNoVisibleWindow
     case skippedFullscreenOnly
+    case restored(windowCount: Int)
     case failed(String)
 }
 

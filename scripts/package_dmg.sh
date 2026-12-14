@@ -1,6 +1,6 @@
 #!/usr/bin/env zsh
 # [INPUT]: 依赖 scripts/build.sh、scripts/generate_dmg_background.swift、create-dmg、codesign、asc notarization 与 xcrun stapler
-# [OUTPUT]: 生成经 Developer ID 签名与 Apple 公证装订的 2x Retina 安装包 dist/ClickAgain-<version>.dmg
+# [OUTPUT]: 生成经 Developer ID 签名与 Apple 公证装订的高级简洁 2x Retina 安装包 dist/ClickAgain-<version>.dmg
 # [POS]: scripts 模块的发布打包脚本，产出通过 Gatekeeper 校验的正式 macOS DMG 安装包
 # [PROTOCOL]: Update this header on change, then check GEMINI.md
 
@@ -67,9 +67,9 @@ if [[ "$NOTARIZE_FLAG" -eq 1 ]]; then
   spctl -a -vvv -t exec "$APP_PATH"
 fi
 
-# 3. 渲染 @2x Retina (1320x840, 144DPI) 极简高级安装器背景图
-echo "正在生成 Retina 安装器背景图..."
-swift "$ROOT_DIR/scripts/generate_dmg_background.swift" "$BG_IMAGE" "$VERSION"
+# 3. 渲染 @2x Retina (1280x744, 144DPI) 高级简洁安装器背景图
+echo "正在生成高级简洁 DMG 背景图..."
+swift "$ROOT_DIR/scripts/generate_dmg_background.swift" "$BG_IMAGE"
 
 # 4. 准备干净的源目录（仅放已装订票据的 ClickAgain.app）
 mkdir -p "$STAGING_DIR"
@@ -82,18 +82,21 @@ done
 rm -f "$FINAL_DMG"
 
 # 5. 使用 create-dmg 生成带精确 Finder 排版、隐藏工具栏/路径栏与自定义背景的压缩 DMG
+#    布局与 generate_dmg_background.swift 的承托方片几何严格对齐
+#    （内容区 640x372；create-dmg 的 --icon/--app-drop-link 坐标为图标中心，
+#     实测须与方片光学中心 170/470 x 150 对齐，标签落于方片下缘留白内）
 echo "正在构建精致排版 DMG 镜像..."
 create-dmg \
   --volname "ClickAgain" \
   --volicon "$ICON_SRC" \
   --background "$BG_IMAGE" \
-  --window-pos 260 180 \
-  --window-size 660 448 \
-  --icon-size 104 \
-  --text-size 13 \
-  --icon "ClickAgain.app" 185 205 \
+  --window-pos 280 200 \
+  --window-size 640 400 \
+  --icon-size 96 \
+  --text-size 12 \
+  --icon "ClickAgain.app" 170 150 \
   --hide-extension "ClickAgain.app" \
-  --app-drop-link 475 205 \
+  --app-drop-link 470 150 \
   --no-internet-enable \
   --format UDZO \
   "$FINAL_DMG" \

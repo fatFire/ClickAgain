@@ -14,6 +14,7 @@
 		45124E05B6479B2520FC2634 /* ClickDecisionPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F857B5BF862A98D6BD0856E2 /* ClickDecisionPolicyTests.swift */; };
 		4A8AF028E5A4BFE0E555C30E /* ClickAgainApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAA965B4872F0E67E386751B /* ClickAgainApp.swift */; };
 		53D82F8FDB5ED0CB3DB2B8BA /* DockClickEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9950FF5C7B3FF183EDA3CBF3 /* DockClickEngine.swift */; };
+		64CD047B4327F5489153C754 /* GlobalHotkeyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9D3F7D5180E0EE9BB3064BC /* GlobalHotkeyTests.swift */; };
 		6FE59EBE816EACBE6AF01D7F /* ReleaseUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99F43E223C4F5457522117AB /* ReleaseUpdater.swift */; };
 		931A39E3B5D63BF7CB260815 /* AccessibilityPermission.swift in Sources */ = {isa = PBXBuildFile; fileRef = 576BE19609499D30B786F39C /* AccessibilityPermission.swift */; };
 		9DFAC5D7D7905F93C32702CB /* MenuBarPopoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CB2F6F6A0AEB969F584F0E1 /* MenuBarPopoverView.swift */; };
@@ -24,6 +25,7 @@
 		CF629565C659046AE15E3004 /* LaunchAtLoginManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 306D99AD75E817A4BBD2CF88 /* LaunchAtLoginManager.swift */; };
 		E7F79EBB0FA013A20C653F94 /* DockClickModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB996D4431D02724ADBD7EE9 /* DockClickModels.swift */; };
 		E955E22FD724C9E867DAA8A8 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8DADEDFD173477CE65DFBAF /* AppState.swift */; };
+		EC7718917F1179FC32897214 /* GlobalHotkeyCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7019FCA9C1A4D7B578135757 /* GlobalHotkeyCenter.swift */; };
 		FAD825A96D7698E4DAE29119 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44418ADBE44282F5DE46869E /* SettingsView.swift */; };
 /* End PBXBuildFile section */
 
@@ -48,6 +50,7 @@
 		57A0F37695C5468F2C86DFEA /* StatusBadgeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusBadgeView.swift; sourceTree = "<group>"; };
 		5AA4E06742DB24EB65579E7B /* ClickAgainTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ClickAgainTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		6CB2F6F6A0AEB969F584F0E1 /* MenuBarPopoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarPopoverView.swift; sourceTree = "<group>"; };
+		7019FCA9C1A4D7B578135757 /* GlobalHotkeyCenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalHotkeyCenter.swift; sourceTree = "<group>"; };
 		885F1EF93157589757F9D609 /* ClickAgain.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ClickAgain.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		9950FF5C7B3FF183EDA3CBF3 /* DockClickEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockClickEngine.swift; sourceTree = "<group>"; };
 		99F43E223C4F5457522117AB /* ReleaseUpdater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseUpdater.swift; sourceTree = "<group>"; };
@@ -57,6 +60,7 @@
 		BAA965B4872F0E67E386751B /* ClickAgainApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClickAgainApp.swift; sourceTree = "<group>"; };
 		BE690359B92C03CA492398D2 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		BFBA056A421FF8397D09AB7D /* ClickDecisionPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClickDecisionPolicy.swift; sourceTree = "<group>"; };
+		D9D3F7D5180E0EE9BB3064BC /* GlobalHotkeyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalHotkeyTests.swift; sourceTree = "<group>"; };
 		EB996D4431D02724ADBD7EE9 /* DockClickModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockClickModels.swift; sourceTree = "<group>"; };
 		F1942421F075AFB853E210B3 /* ClickAgain.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ClickAgain.entitlements; sourceTree = "<group>"; };
 		F857B5BF862A98D6BD0856E2 /* ClickDecisionPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClickDecisionPolicyTests.swift; sourceTree = "<group>"; };
@@ -117,6 +121,7 @@
 				9950FF5C7B3FF183EDA3CBF3 /* DockClickEngine.swift */,
 				EB996D4431D02724ADBD7EE9 /* DockClickModels.swift */,
 				279FE1EFBA7A5FB9EB7F7FBF /* DockInspector.swift */,
+				7019FCA9C1A4D7B578135757 /* GlobalHotkeyCenter.swift */,
 				99F43E223C4F5457522117AB /* ReleaseUpdater.swift */,
 				B4691A3269ECCA252B4B27A1 /* WindowController.swift */,
 			);
@@ -127,6 +132,7 @@
 			isa = PBXGroup;
 			children = (
 				F857B5BF862A98D6BD0856E2 /* ClickDecisionPolicyTests.swift */,
+				D9D3F7D5180E0EE9BB3064BC /* GlobalHotkeyTests.swift */,
 				0B4446237902391C30C1AF54 /* ReleaseUpdaterTests.swift */,
 			);
 			path = ClickAgainTests;
@@ -256,6 +262,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				45124E05B6479B2520FC2634 /* ClickDecisionPolicyTests.swift in Sources */,
+				64CD047B4327F5489153C754 /* GlobalHotkeyTests.swift in Sources */,
 				3DD406E5E86A8D004AFC5B14 /* ReleaseUpdaterTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -271,6 +278,7 @@
 				53D82F8FDB5ED0CB3DB2B8BA /* DockClickEngine.swift in Sources */,
 				E7F79EBB0FA013A20C653F94 /* DockClickModels.swift in Sources */,
 				CD00C363FD2928BDDFAB3F71 /* DockInspector.swift in Sources */,
+				EC7718917F1179FC32897214 /* GlobalHotkeyCenter.swift in Sources */,
 				CF629565C659046AE15E3004 /* LaunchAtLoginManager.swift in Sources */,
 				9DFAC5D7D7905F93C32702CB /* MenuBarPopoverView.swift in Sources */,
 				AF764A974A6861DFBEF4AD30 /* PreferencesStore.swift in Sources */,

@@ -1,6 +1,6 @@
-// [INPUT]: 依赖 Foundation (UserDefaults) 与 Core/DockClickModels (MinimizeBehavior, ClickPolicyConfig)
-// [OUTPUT]: 提供用户偏好持久化模型 ExcludedAppEntry 与存储封装 PreferencesStore
-// [POS]: Storage 模块的唯一持久化入口，由 AppState 读取并同步给 DockClickEngine
+// [INPUT]: 依赖 Foundation (UserDefaults)、Core/DockClickModels (MinimizeBehavior, ClickPolicyConfig) 与 Core/GlobalHotkeyCenter (GlobalHotkeyPreset)
+// [OUTPUT]: 提供用户偏好持久化模型 ExcludedAppEntry 与存储封装 PreferencesStore（开关、动作模式、回退隐藏、排除名单与全部最小化快捷键）
+// [POS]: Storage 模块的唯一持久化入口，由 AppState 读取并同步给 DockClickEngine 与 GlobalHotkeyCenter
 // [PROTOCOL]: Update this header on change, then check GEMINI.md
 
 import Foundation
@@ -28,6 +28,8 @@ final class PreferencesStore {
         static let fallbackToHide = "clickagain.fallbackToHideWhenUnminimizable"
         static let excludedApps = "clickagain.excludedApps"
         static let hasLaunchedBefore = "clickagain.hasLaunchedBefore"
+        static let minimizeAllHotkeyEnabled = "clickagain.minimizeAllHotkeyEnabled"
+        static let minimizeAllHotkeyPreset = "clickagain.minimizeAllHotkeyPreset"
     }
 
     private let defaults: UserDefaults
@@ -91,6 +93,26 @@ final class PreferencesStore {
     var hasLaunchedBefore: Bool {
         get { defaults.bool(forKey: Key.hasLaunchedBefore) }
         set { defaults.set(newValue, forKey: Key.hasLaunchedBefore) }
+    }
+
+    /// “全部最小化”全局快捷键开关（默认关闭，开启后无需任何额外系统权限）。
+    var minimizeAllHotkeyEnabled: Bool {
+        get { defaults.bool(forKey: Key.minimizeAllHotkeyEnabled) }
+        set { defaults.set(newValue, forKey: Key.minimizeAllHotkeyEnabled) }
+    }
+
+    /// “全部最小化”快捷键组合预设（默认 ⌃⌥Esc）。
+    var minimizeAllHotkeyPreset: GlobalHotkeyPreset {
+        get {
+            guard let raw = defaults.string(forKey: Key.minimizeAllHotkeyPreset),
+                  let preset = GlobalHotkeyPreset(rawValue: raw) else {
+                return .controlOptionEscape
+            }
+            return preset
+        }
+        set {
+            defaults.set(newValue.rawValue, forKey: Key.minimizeAllHotkeyPreset)
+        }
     }
 
     /// 组装传递给核心判定引擎的策略配置快照。

@@ -37,7 +37,7 @@ On Windows, clicking an already-active app on the taskbar minimizes it right bac
 | :--- | :--- | :--- |
 | Click a background app in Dock | Brings app to front | Brings app to front *(unchanged)* |
 | Click the **already-active** app in Dock | Does nothing | **Minimizes windows or hides the app** |
-| Click an active app with **0 visible windows** | Reopens / unminimizes window | Reopens / unminimizes window *(unchanged)* |
+| Click an active app with **0 visible windows** | Reopens / unminimizes one window | **Restores every window ClickAgain minimized, all at once** |
 | Drag, long-press, or `⌘`/`⌥`/`⌃`/`⇧` + Click | Native Dock gesture | Native Dock gesture *(unchanged)* |
 
 ---
@@ -45,8 +45,11 @@ On Windows, clicking an already-active app on the taskbar minimizes it right bac
 ## Features
 
 - **Dual Collapse Modes**
-  - **Minimize Windows**: Collapses visible standard windows on the current Space with macOS's native Genie/Scale animation, skips native fullscreen windows gracefully, and optionally falls back to Hide for frameless/unminimizable windows.
+  - **Minimize Windows**: Collapses every visible standard window on the current Space **at the same instant** with macOS's native Genie/Scale animation (no window-by-window staggering), skips native fullscreen windows gracefully, and optionally falls back to Hide for frameless/unminimizable windows. Collapsed windows are all restored together — in one shot — on the next Dock icon click.
   - **Hide Application**: Instantly hides the entire app to the background (equivalent to `⌘H`) without creating extra minimized window thumbnails on the right side of the Dock.
+- **Minimize All Windows with One Hotkey**
+  - One keystroke sweeps every visible standard window on the current Space into the Dock **simultaneously** — all apps collapse at once, not one after another. Defaults to `⌃⌥Esc`, switchable to `⌘⌥⌃M` or `⌘⌥⌃Esc` in Settings, off by default, with native fullscreen windows and excluded apps skipped.
+  - Built on Carbon global hotkeys, so it needs **zero extra permissions**; gated by the master switch, and windows minimized this way are restored all at once by clicking the app's Dock icon again.
 - **Zero-Interference Precision Engine**
   - Pre-filters clicks outside screen edges in nanoseconds — zero Accessibility IPC overhead during normal work.
   - Three-tier app matching (`Bundle ID` → symlink-resolved `Bundle URL` → localized title) handles localized names and Cryptex apps like Safari seamlessly.
@@ -109,11 +112,11 @@ xcodebuild -project ClickAgain.xcodeproj -scheme ClickAgain -configuration Debug
 ```text
 ClickAgain/
 ├── App/          # App entry point, @Observable AppState coordinator, SMAppService Launch at Login
-├── Core/         # CGEventTap engine, Dock AX inspector, pure decision policy, window controller, GitHub updater
+├── Core/         # CGEventTap engine, Dock AX inspector, pure decision policy, Carbon global hotkey, window controller, GitHub updater
 ├── Storage/      # UserDefaults-backed PreferencesStore & excluded app entries
 ├── UI/           # Minimalist Menu Bar popover, 4-tab Settings window, reusable components
 └── Resources/    # Info.plist (LSUIElement), Entitlements, AppIcon asset catalog
-ClickAgainTests/  # Swift Testing unit tests (decision policy, preferences, semantic version & updater)
+ClickAgainTests/  # Swift Testing unit tests (decision policy, restore-all, hotkey prefs, semantic version & updater)
 scripts/          # App icon renderer, Retina DMG artwork generator, build & create-dmg packaging scripts
 ```
 

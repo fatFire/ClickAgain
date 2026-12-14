@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 SwiftUI、AppKit (NSOpenPanel)、UniformTypeIdentifiers、App/AppState、StatusBadgeView 与 StudioAttributionView
-// [OUTPUT]: 提供完整的原生 macOS 偏好设置、权限引导与关于窗口 SettingsView
-// [POS]: UI 模块的深度配置视图，管理行为模式、排除应用列表、辅助功能权限诊断与产品介绍
+// [OUTPUT]: 提供完整的原生 macOS 偏好设置、权限引导与关于窗口 SettingsView（含全部最小化快捷键配置）
+// [POS]: UI 模块的深度配置视图，管理行为模式、全部最小化、排除应用列表、辅助功能权限诊断与产品介绍
 // [PROTOCOL]: Update this header on change, then check GEMINI.md
 
 import AppKit
@@ -103,6 +103,31 @@ struct SettingsView: View {
                 }
             } header: {
                 Text("窗口行为")
+            }
+
+            Section {
+                Toggle(isOn: $appState.minimizeAllHotkeyEnabled) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("启用“全部最小化”快捷键")
+                        Text("按下快捷键将最小化所有应用的可见窗口，跳过全屏窗口与排除名单中的应用")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                if appState.minimizeAllHotkeyEnabled {
+                    Picker("快捷键", selection: $appState.minimizeAllHotkeyPreset) {
+                        ForEach(GlobalHotkeyPreset.allCases) { preset in
+                            Text(preset.displaySymbol).tag(preset)
+                        }
+                    }
+
+                    Text("快捷键受 ClickAgain 主开关与辅助功能权限共同控制，无需额外系统权限；最小化后的窗口可在下次点击其 Dock 图标时一键全部还原。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("全部最小化")
             }
 
             Section {
@@ -405,8 +430,8 @@ struct SettingsView: View {
     }
 
     private var appVersionText: String {
-        let shortVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.2"
-        let buildNumber = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "4"
+        let shortVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.0"
+        let buildNumber = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "5"
         return "\(shortVersion) (\(buildNumber))"
     }
 

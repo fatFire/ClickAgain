@@ -192,7 +192,7 @@ final class ReleaseUpdater {
     let expectedBundleIdentifier: String
 
     init(
-        currentVersionString: String = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "1.0.2",
+        currentVersionString: String = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "1.1.0",
         expectedBundleIdentifier: String = Bundle.main.bundleIdentifier ?? "com.clickagain.app"
     ) {
         self.currentVersionString = currentVersionString

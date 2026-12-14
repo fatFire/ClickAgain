@@ -1,6 +1,6 @@
-// [INPUT]: 依赖 Observation、AppKit、Core 模块（引擎、权限与 ReleaseUpdater）、Storage/PreferencesStore、App/LaunchAtLoginManager
-// [OUTPUT]: 提供全局可观察应用状态协调器 AppState，统一驱动菜单栏界面、设置窗口、底层监听引擎与在线更新流程
-// [POS]: App 模块的状态中枢，连接 SwiftUI 视图层、Dock 事件引擎与 GitHub Release 更新服务
+// [INPUT]: 依赖 Observation、AppKit、Core 模块（引擎、权限、ReleaseUpdater 与 GlobalHotkeyCenter）、Storage/PreferencesStore、App/LaunchAtLoginManager
+// [OUTPUT]: 提供全局可观察应用状态协调器 AppState，统一驱动菜单栏界面、设置窗口、底层监听引擎、全部最小化热键与在线更新流程
+// [POS]: App 模块的状态中枢，连接 SwiftUI 视图层、Dock 事件引擎、全局热键与 GitHub Release 更新服务
 // [PROTOCOL]: Update this header on change, then check GEMINI.md
 
 import AppKit
@@ -18,6 +18,7 @@ final class AppState {
     private let engine: DockClickEngine
     private let launchAtLoginManager: LaunchAtLoginManager
     private let updater: ReleaseUpdater
+    private let hotkeyCenter: GlobalHotkeyCenter
     private let isTestEnvironment: Bool
 
     private var permissionPollingTask: Task<Void, Never>?
@@ -51,6 +52,20 @@ final class AppState {
         }
     }
 
+    var minimizeAllHotkeyEnabled: Bool {
+        didSet {
+            preferences.minimizeAllHotkeyEnabled = minimizeAllHotkeyEnabled
+            syncHotkeyRegistration()
+        }
+    }
+
+    var minimizeAllHotkeyPreset: GlobalHotkeyPreset {
+        didSet {
+            preferences.minimizeAllHotkeyPreset = minimizeAllHotkeyPreset
+            syncHotkeyRegistration()
+        }
+    }
+
     private(set) var hasAccessibilityPermission: Bool
     private(set) var engineStatus: EngineStatus = .stopped
     private(set) var lastAction: LastActionRecord?
@@ -77,17 +92,25 @@ final class AppState {
         self.behavior = preferences.behavior
         self.fallbackToHideWhenUnminimizable = preferences.fallbackToHideWhenUnminimizable
         self.excludedApps = preferences.excludedApps
+        self.minimizeAllHotkeyEnabled = preferences.minimizeAllHotkeyEnabled
+        self.minimizeAllHotkeyPreset = preferences.minimizeAllHotkeyPreset
         self.hasAccessibilityPermission = isTestEnvironment ? false : AccessibilityPermission.isTrusted
         self.launchAtLoginEnabled = isTestEnvironment ? false : launchAtLoginManager.isEnabled
 
         let policyConfig = preferences.makePolicyConfig()
         self.engine = DockClickEngine(config: policyConfig)
 
+        self.hotkeyCenter = GlobalHotkeyCenter()
+
         self.engine.onStatusChange = { [weak self] newStatus in
             self?.engineStatus = newStatus
         }
         self.engine.onActionExecuted = { [weak self] record in
             self?.lastAction = record
+        }
+
+        self.hotkeyCenter.onTrigger = { [weak self] in
+            self?.engine.performMinimizeAll()
         }
 
         if !isTestEnvironment {
@@ -245,6 +268,7 @@ final class AppState {
 
     private func syncEngineWithCurrentState() {
         engine.config = preferences.makePolicyConfig()
+        syncHotkeyRegistration()
         guard !isTestEnvironment else { return }
 
         guard isEnabled else {
@@ -259,6 +283,14 @@ final class AppState {
         }
 
         engine.start()
+    }
+
+    /// 全部最小化快捷键：仅在主开关与功能开关均开启且辅助功能已授权时注册
+    /// （批量最小化依赖 AXUIElement 写入，权限缺失时注册也无实际效果）。
+    private func syncHotkeyRegistration() {
+        guard !isTestEnvironment else { return }
+        let shouldRegister = isEnabled && minimizeAllHotkeyEnabled && hasAccessibilityPermission
+        hotkeyCenter.updateRegistration(preset: shouldRegister ? minimizeAllHotkeyPreset : nil)
     }
 
     private func startPermissionPolling() {

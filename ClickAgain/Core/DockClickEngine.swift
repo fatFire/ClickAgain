@@ -1,6 +1,6 @@
 // [INPUT]: 依赖 CoreGraphics (CGEventTap)、AppKit (NSWorkspace)、DockInspector、WindowController 与 ClickDecisionPolicy
-// [OUTPUT]: 提供全局鼠标事件监听引擎 DockClickEngine，负责捕获 Dock 单击并触发窗口最小化/隐藏
-// [POS]: Core 模块的运行时编排器，由 AppState 持有并控制启停
+// [OUTPUT]: 提供全局鼠标事件监听引擎 DockClickEngine：捕获 Dock 单击触发多窗口同时最小化/隐藏、登记并同刻一键还原全部最小化窗口、执行全部最小化批量动作
+// [POS]: Core 模块的运行时编排器，由 AppState 持有并控制启停，另由 GlobalHotkeyCenter 触发 performMinimizeAll
 // [PROTOCOL]: Update this header on change, then check GEMINI.md
 
 import AppKit
@@ -29,6 +29,17 @@ final class DockClickEngine {
     private var pendingDownRecord: MouseDownRecord?
     private var lastTriggeredByPID: [pid_t: TimeInterval] = [:]
     private var pendingExecutionTask: Task<Void, Never>?
+    private var pendingRestoreCandidate: RestoreCandidateRecord?
+    private var pendingRestoreTask: Task<Void, Never>?
+    private var minimizeAllTask: Task<Void, Never>?
+
+    /// 登记由 ClickAgain 最小化的窗口，用于“再次点击 Dock 图标时一次性全部还原”。
+    private struct RestorableApp {
+        var snapshot: RunningAppSnapshot
+        var windows: [AXUIElement]
+    }
+
+    private var restorableApps: [pid_t: RestorableApp] = [:]
 
     private(set) var status: EngineStatus = .stopped {
         didSet {
@@ -104,7 +115,12 @@ final class DockClickEngine {
     func stop() {
         pendingExecutionTask?.cancel()
         pendingExecutionTask = nil
+        pendingRestoreTask?.cancel()
+        pendingRestoreTask = nil
+        minimizeAllTask?.cancel()
+        minimizeAllTask = nil
         pendingDownRecord = nil
+        pendingRestoreCandidate = nil
         removeWakeObserver()
         stopEventTapOnly()
         status = .stopped
@@ -146,6 +162,7 @@ final class DockClickEngine {
     private func handleSystemWake() {
         dockInspector.invalidateDockCache()
         pendingDownRecord = nil
+        pendingRestoreCandidate = nil
         guard config.isEnabled, AccessibilityPermission.isTrusted else { return }
         if let tap = eventTap {
             CGEvent.tapEnable(tap: tap, enable: true)
@@ -194,6 +211,7 @@ final class DockClickEngine {
                 Self.logger.warning("EventTap 被系统暂时禁用，已自动重新启用")
             }
             pendingDownRecord = nil
+            pendingRestoreCandidate = nil
             return
         }
 
@@ -213,6 +231,7 @@ final class DockClickEngine {
 
     private func handleLeftMouseDown(location: CGPoint, modifiers: ModifierMask, clickCount: Int64) {
         pendingDownRecord = nil
+        pendingRestoreCandidate = nil
 
         guard config.isEnabled else { return }
 
@@ -227,9 +246,10 @@ final class DockClickEngine {
             windowController.hasVisibleWindowOnCurrentSpace(for: $0.processIdentifier)
         } ?? false
 
+        let downTimestamp = ProcessInfo.processInfo.systemUptime
         let evaluation = ClickDecisionPolicy.evaluateMouseDown(
             location: location,
-            timestamp: ProcessInfo.processInfo.systemUptime,
+            timestamp: downTimestamp,
             clickCount: clickCount,
             modifiers: modifiers,
             dockItem: dockItem,
@@ -245,20 +265,63 @@ final class DockClickEngine {
             if dockItem?.isApplicationDockItem == true {
                 Self.logger.debug("忽略 Dock 按下: \(reason.rawValue, privacy: .public)")
             }
+            evaluateRestoreCandidate(
+                location: location,
+                timestamp: downTimestamp,
+                clickCount: clickCount,
+                modifiers: modifiers,
+                dockItem: dockItem,
+                ignoredReason: reason
+            )
         }
     }
 
     private func handleLeftMouseUp(location: CGPoint, modifiers: ModifierMask) {
-        guard let downRecord = pendingDownRecord else { return }
-        pendingDownRecord = nil
+        if let downRecord = pendingDownRecord {
+            pendingDownRecord = nil
+            concludeMinimizeClick(
+                downRecord: downRecord,
+                upLocation: location,
+                modifiers: modifiers
+            )
+            return
+        }
+
+        guard let candidate = pendingRestoreCandidate else { return }
+        pendingRestoreCandidate = nil
 
         let upTimestamp = ProcessInfo.processInfo.systemUptime
         let releaseDockItem = dockInspector.dockItem(at: location)
+
+        let decision = ClickDecisionPolicy.evaluateRestoreMouseUp(
+            candidateRecord: candidate,
+            upLocation: location,
+            upTimestamp: upTimestamp,
+            modifiers: modifiers,
+            releaseDockItem: releaseDockItem,
+            config: config
+        )
+
+        switch decision {
+        case .success(let target):
+            scheduleRestore(for: target)
+        case .failure(let reason):
+            Self.logger.debug("忽略还原点击: \(reason.rawValue, privacy: .public)")
+        }
+    }
+
+    private func concludeMinimizeClick(
+        downRecord: MouseDownRecord,
+        upLocation: CGPoint,
+        modifiers: ModifierMask
+    ) {
+        let upTimestamp = ProcessInfo.processInfo.systemUptime
+        let releaseDockItem = dockInspector.dockItem(at: upLocation)
         let lastTriggered = lastTriggeredByPID[downRecord.frontmostApp.processIdentifier]
 
         let decision = ClickDecisionPolicy.evaluateMouseUp(
             downRecord: downRecord,
-            upLocation: location,
+            upLocation: upLocation,
             upTimestamp: upTimestamp,
             modifiers: modifiers,
             releaseDockItem: releaseDockItem,
@@ -290,11 +353,13 @@ final class DockClickEngine {
                 return
             }
 
-            let result = self.windowController.performAction(
+            let (result, minimizedWindows) = await self.windowController.performAction(
                 behavior,
                 on: frontmost,
                 fallbackToHide: fallbackToHide
             )
+
+            self.registerMinimizedWindows(minimizedWindows, snapshot: target)
 
             let record = LastActionRecord(
                 appName: frontmost.localizedName ?? target.localizedName ?? "未知应用",
@@ -305,6 +370,138 @@ final class DockClickEngine {
             self.onActionExecuted?(record)
         }
     }
+
+    // ========================================================================
+    // 全部最小化（全局快捷键入口）
+    // ========================================================================
+
+    /// 最小化所有常规应用在当前空间的可见窗口（跨应用并发派发，全部窗口同刻收起），并登记结果供后续一键还原。
+    func performMinimizeAll() {
+        guard config.isEnabled else { return }
+        guard minimizeAllTask == nil else { return }
+
+        minimizeAllTask = Task { [weak self] in
+            guard let self else { return }
+            defer { self.minimizeAllTask = nil }
+
+            let outcome = await self.windowController.minimizeAllVisibleWindows(
+                excludedBundleIdentifiers: self.config.excludedBundleIdentifiers
+            )
+
+            for entry in outcome.records {
+                self.registerMinimizedWindows(entry.windows, snapshot: entry.snapshot)
+            }
+
+            guard outcome.windowCount > 0 else { return }
+
+            Self.logger.info(
+                "全部最小化：共同时最小化 \(outcome.appCount) 个应用的 \(outcome.windowCount) 个窗口"
+            )
+            self.onActionExecuted?(
+                LastActionRecord(
+                    appName: "全部应用",
+                    bundleIdentifier: nil,
+                    result: .minimized(windowCount: outcome.windowCount),
+                    timestamp: Date()
+                )
+            )
+        }
+    }
+
+    // ========================================================================
+    // 最小化窗口登记与还原
+    // ========================================================================
+
+    /// 评估被忽略的 Dock 按下是否命中“存在 ClickAgain 最小化窗口”的应用图标。
+    private func evaluateRestoreCandidate(
+        location: CGPoint,
+        timestamp: TimeInterval,
+        clickCount: Int64,
+        modifiers: ModifierMask,
+        dockItem: DockItemInfo?,
+        ignoredReason: IgnoreReason
+    ) {
+        pruneTerminatedApps()
+
+        let result = ClickDecisionPolicy.evaluateRestoreMouseDown(
+            location: location,
+            timestamp: timestamp,
+            clickCount: clickCount,
+            modifiers: modifiers,
+            dockItem: dockItem,
+            ignoredReason: ignoredReason,
+            restorableApps: restorableApps.values.map(\.snapshot),
+            config: config
+        )
+
+        switch result {
+        case .success(let record):
+            pendingRestoreCandidate = record
+        case .failure(let reason):
+            if dockItem?.isApplicationDockItem == true {
+                Self.logger.debug("忽略还原按下: \(reason.rawValue, privacy: .public)")
+            }
+        }
+    }
+
+    /// 在抬起并确认后延迟还原，让 Dock 先完成自身的激活与单窗恢复处理。
+    private func scheduleRestore(for target: RunningAppSnapshot) {
+        pendingRestoreTask?.cancel()
+        guard let entry = restorableApps[target.processIdentifier] else { return }
+        let windows = entry.windows
+
+        pendingRestoreTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.postClickExecutionDelay)
+            guard !Task.isCancelled, let self else { return }
+
+            let restoredCount = await self.windowController.restoreMinimizedWindows(windows)
+            self.restorableApps.removeValue(forKey: target.processIdentifier)
+
+            guard restoredCount > 0 else { return }
+
+            Self.logger.info(
+                "已还原 \(target.localizedName ?? "Unknown", privacy: .public) 的 \(restoredCount) 个窗口"
+            )
+            self.onActionExecuted?(
+                LastActionRecord(
+                    appName: target.localizedName ?? "未知应用",
+                    bundleIdentifier: target.bundleIdentifier,
+                    result: .restored(windowCount: restoredCount),
+                    timestamp: Date()
+                )
+            )
+        }
+    }
+
+    /// 登记新一批由 ClickAgain 最小化的窗口；同一应用重复触发时合并追加并刷新快照。
+    private func registerMinimizedWindows(_ windows: [AXUIElement], snapshot: RunningAppSnapshot) {
+        guard !windows.isEmpty else { return }
+
+        if var existing = restorableApps[snapshot.processIdentifier] {
+            existing.windows.append(contentsOf: windows)
+            if existing.windows.count > Self.restorableWindowsPerAppLimit {
+                existing.windows.removeFirst(existing.windows.count - Self.restorableWindowsPerAppLimit)
+            }
+            existing.snapshot = snapshot
+            restorableApps[snapshot.processIdentifier] = existing
+        } else {
+            restorableApps[snapshot.processIdentifier] = RestorableApp(snapshot: snapshot, windows: windows)
+        }
+
+        if restorableApps.count > Self.restorableAppsLimit {
+            restorableApps.removeAll(keepingCapacity: true)
+        }
+    }
+
+    /// 清理已退出进程的登记项，防止 PID 复用或应用重启后误还原。
+    private func pruneTerminatedApps() {
+        guard !restorableApps.isEmpty else { return }
+        let runningPIDs = Set(NSWorkspace.shared.runningApplications.map(\.processIdentifier))
+        restorableApps = restorableApps.filter { runningPIDs.contains($0.key) }
+    }
+
+    private static let restorableWindowsPerAppLimit = 64
+    private static let restorableAppsLimit = 24
 
     private func currentFrontmostAppSnapshot() -> RunningAppSnapshot? {
         guard let app = NSWorkspace.shared.frontmostApplication else {
