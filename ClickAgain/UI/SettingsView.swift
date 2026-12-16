@@ -391,7 +391,7 @@ struct SettingsView: View {
                             .background(.quaternary.opacity(0.8), in: Capsule())
                     }
 
-                    Text("iPhone Duo 融合状态栏图标视觉几何与交互灵感源自 lingyired/status-trio。")
+                    Text("Copyright 2026 lingyired · iPhone Duo 融合状态栏图标与多样式几何设计改编自 lingyired/status-trio。")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

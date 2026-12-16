@@ -21,6 +21,10 @@ targets:
       - path: ClickAgain
         excludes:
           - "**/*.md"
+      - path: NOTICE
+        buildPhase: resources
+      - path: THIRD_PARTY_LICENSES/StatusTrio-Apache-2.0.txt
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.clickagain.app

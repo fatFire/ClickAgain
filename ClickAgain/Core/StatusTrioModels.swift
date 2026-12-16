@@ -4,8 +4,9 @@
 // [PROTOCOL]: Update this header on change, then check GEMINI.md
 //
 // Attribution:
-// Multi-style status icon model inspired by Status Trio
-// (https://github.com/lingyired/status-trio), licensed under the Apache License, Version 2.0.
+// Status Trio — Copyright 2026 lingyired (https://github.com/lingyired/status-trio)
+// Multi-style status icon model adapted under the Apache License, Version 2.0.
+// Modified for ClickAgain by QingTengStudio (2026).
 
 import Foundation
 

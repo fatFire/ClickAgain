@@ -4,9 +4,10 @@
 // [PROTOCOL]: Update this header on change, then check GEMINI.md
 //
 // Attribution:
+// Status Trio — Copyright 2026 lingyired (https://github.com/lingyired/status-trio)
 // Icon geometry, ring shapes (circle / roundedSquare / square), footer styles (dots / arc),
-// and iPhone Duo combined status bar design adapted from Status Trio
-// (https://github.com/lingyired/status-trio), licensed under the Apache License, Version 2.0.
+// and iPhone Duo combined status bar design adapted under the Apache License, Version 2.0.
+// Modified for ClickAgain by QingTengStudio (2026).
 
 import AppKit
 import CoreGraphics
