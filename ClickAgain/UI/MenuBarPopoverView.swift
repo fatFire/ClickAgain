@@ -1,5 +1,5 @@
-// [INPUT]: 依赖 SwiftUI、AppKit、App/AppState、Core/ReleaseUpdater、StatusBadgeView 与 StudioAttributionView
-// [OUTPUT]: 提供极简高级苹果风格的菜单栏弹出面板 MenuBarPopoverView（双模式卡片、全部最小化快捷键开关、实时检查更新、一键更新与退出应用）
+// [INPUT]: 依赖 SwiftUI、AppKit、App/AppState、Core/ReleaseUpdater 与 StudioAttributionView
+// [OUTPUT]: 提供精简克制的苹果风格菜单栏弹出面板 MenuBarPopoverView（总开关、双模式选择卡片、按需权限/更新横幅、支持作者 GitHub Star 入口与偏好设置/退出）
 // [POS]: UI 模块的主交互入口，由 ClickAgainApp 的 MenuBarExtra 呈现
 // [PROTOCOL]: Update this header on change, then check GEMINI.md
 
@@ -7,7 +7,7 @@ import AppKit
 import SwiftUI
 
 // ============================================================================
-// 状态栏主控制面板（极简苹果卡片分层设计）
+// 状态栏精简控制面板（高频操作前置，低频配置归入偏好设置）
 // ============================================================================
 
 struct MenuBarPopoverView: View {
@@ -15,7 +15,7 @@ struct MenuBarPopoverView: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 10) {
             heroHeaderCard
 
             if !appState.hasAccessibilityPermission {
@@ -26,43 +26,41 @@ struct MenuBarPopoverView: View {
                 updateBannerCard
             }
 
-            behaviorSelectorCard
-
-            controlListCard
+            behaviorSelectorSection
 
             actionFooterCard
         }
-        .padding(14)
-        .frame(width: 312)
+        .padding(12)
+        .frame(width: 288)
         .onAppear {
             appState.refreshPermissionStatus()
         }
     }
 
     // ========================================================================
-    // 1. 顶部品牌主卡：图标 + 名称 + 实时状态 + 总开关
+    // 1. 顶部品牌主卡：图标 + 名称 + 状态胶囊 + 总开关
     // ========================================================================
 
     private var heroHeaderCard: some View {
-        HStack(spacing: 11) {
+        HStack(spacing: 10) {
             Image(nsImage: NSApplication.shared.applicationIconImage)
                 .resizable()
                 .interpolation(.high)
-                .frame(width: 36, height: 36)
-                .clipShape(RoundedRectangle(cornerRadius: 8.5, style: .continuous))
-                .shadow(color: .black.opacity(0.10), radius: 4, y: 2)
+                .frame(width: 34, height: 34)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .shadow(color: .black.opacity(0.10), radius: 3, y: 1.5)
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2.5) {
                 HStack(spacing: 6) {
                     Text("ClickAgain")
-                        .font(.system(size: 14.5, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                     statusDotPill
                 }
 
-                StudioAttributionView(font: .system(size: 11))
+                StudioAttributionView(font: .system(size: 10.5))
             }
 
-            Spacer(minLength: 6)
+            Spacer(minLength: 4)
 
             Toggle("", isOn: $appState.isEnabled)
                 .toggleStyle(.switch)
@@ -70,8 +68,8 @@ struct MenuBarPopoverView: View {
                 .controlSize(.small)
                 .accessibilityLabel("启用 ClickAgain")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 11)
+        .padding(.vertical, 9.5)
         .background(cardBackground)
         .overlay(cardBorder)
     }
@@ -84,37 +82,37 @@ struct MenuBarPopoverView: View {
         case .failed: .red
         }
 
-        return HStack(spacing: 4) {
+        return HStack(spacing: 3.5) {
             Circle()
                 .fill(color)
-                .frame(width: 6, height: 6)
+                .frame(width: 5.5, height: 5.5)
             Text(appState.engineStatus.label)
-                .font(.system(size: 10.5, weight: .medium))
+                .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(color)
         }
-        .padding(.horizontal, 6.5)
+        .padding(.horizontal, 6)
         .padding(.vertical, 2)
         .background(color.opacity(0.12), in: Capsule())
     }
 
     // ========================================================================
-    // 2. 辅助功能权限提醒卡片（仅缺失时优雅呈现）
+    // 2. 辅助功能权限提醒卡片（仅缺失时呈现）
     // ========================================================================
 
     private var permissionNoticeCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
                 Image(systemName: "hand.raised.fill")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(.orange)
                 Text("需要辅助功能权限")
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                 Spacer()
                 Button {
                     appState.refreshPermissionStatus()
                 } label: {
                     Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: 10.5, weight: .medium))
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
@@ -122,36 +120,36 @@ struct MenuBarPopoverView: View {
             }
 
             Text("授权后立即生效，无需重启应用。")
-                .font(.system(size: 11.5))
+                .font(.system(size: 11))
                 .foregroundStyle(.secondary)
 
             Button {
                 appState.requestAccessibilityPermission()
             } label: {
                 Text("前往系统设置授权")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 11.5, weight: .medium))
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 5)
+                    .padding(.vertical, 4.5)
             }
             .buttonStyle(.borderedProminent)
             .tint(.orange)
             .controlSize(.small)
         }
-        .padding(11)
-        .background(.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(10)
+        .background(.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
                 .strokeBorder(.orange.opacity(0.24), lineWidth: 0.75)
         )
     }
 
     // ========================================================================
-    // 3. 实时新版本与一键更新横幅（发现更新/下载/安装/报错时自动呈现）
+    // 3. 新版本横幅（仅存在可更新版本或正在下载/安装时呈现）
     // ========================================================================
 
     private var shouldShowUpdateBanner: Bool {
         switch appState.updateStatus {
-        case .updateAvailable, .downloading, .installing, .failed:
+        case .updateAvailable, .downloading, .installing:
             true
         default:
             false
@@ -162,54 +160,54 @@ struct MenuBarPopoverView: View {
     private var updateBannerCard: some View {
         switch appState.updateStatus {
         case .updateAvailable(let info):
-            HStack(spacing: 10) {
+            HStack(spacing: 9) {
                 Image(systemName: "sparkles")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Color.accentColor)
-                    .frame(width: 26, height: 26)
+                    .frame(width: 24, height: 24)
                     .background(Color.accentColor.opacity(0.12), in: Circle())
 
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 1.5) {
                     Text("发现新版本 \(info.tagName)")
-                        .font(.system(size: 12.5, weight: .semibold))
-                    Text(info.formattedSize.map { "安装包大小 \($0)" } ?? "来自 GitHub Releases")
-                        .font(.system(size: 11))
+                        .font(.system(size: 12, weight: .semibold))
+                    Text(info.formattedSize.map { "安装包 \($0)" } ?? "GitHub Releases")
+                        .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
                 }
 
                 Spacer(minLength: 4)
 
-                Button("一键更新") {
+                Button("更新") {
                     appState.installAvailableUpdate()
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
             }
-            .padding(11)
-            .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(10)
+            .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
                     .strokeBorder(Color.accentColor.opacity(0.22), lineWidth: 0.75)
             )
 
         case .downloading(let progress, let targetVersion):
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 5) {
                 HStack {
                     Text("正在下载 \(targetVersion)")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(size: 11.5, weight: .medium))
                     Spacer()
                     Text("\(Int((progress * 100).rounded()))%")
-                        .font(.system(size: 11, weight: .medium).monospacedDigit())
+                        .font(.system(size: 10.5, weight: .medium).monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
                 ProgressView(value: progress)
                     .progressViewStyle(.linear)
                     .tint(Color.accentColor)
             }
-            .padding(11)
-            .background(Color.accentColor.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(10)
+            .background(Color.accentColor.opacity(0.07), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
                     .strokeBorder(Color.accentColor.opacity(0.20), lineWidth: 0.75)
             )
 
@@ -217,41 +215,14 @@ struct MenuBarPopoverView: View {
             HStack(spacing: 8) {
                 ProgressView()
                     .controlSize(.small)
-                Text("正在安装 \(targetVersion) 并准备自动重启…")
-                    .font(.system(size: 12, weight: .medium))
+                Text("正在安装 \(targetVersion) 并准备重启…")
+                    .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(.secondary)
                 Spacer()
             }
-            .padding(11)
+            .padding(10)
             .background(cardBackground)
             .overlay(cardBorder)
-
-        case .failed(let message):
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    Image(systemName: "exclamationmark.circle.fill")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.red)
-                    Text("更新检查异常")
-                        .font(.system(size: 12, weight: .semibold))
-                    Spacer()
-                    Button("前往 GitHub") {
-                        appState.openReleasePage()
-                    }
-                    .buttonStyle(.link)
-                    .font(.system(size: 11))
-                }
-                Text(message)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-            .padding(11)
-            .background(.red.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(.red.opacity(0.20), lineWidth: 0.75)
-            )
 
         default:
             EmptyView()
@@ -259,13 +230,13 @@ struct MenuBarPopoverView: View {
     }
 
     // ========================================================================
-    // 4. 双模式质感卡片选择器（最小化窗口 / 隐藏应用）
+    // 4. 核心动作双模式选择器（最小化窗口 / 隐藏应用）
     // ========================================================================
 
-    private var behaviorSelectorCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
+    private var behaviorSelectorSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
             Text("再次点击 Dock 图标时")
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: 10.5, weight: .medium))
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 2)
 
@@ -296,173 +267,30 @@ struct MenuBarPopoverView: View {
     }
 
     // ========================================================================
-    // 5. 系统集成与实时检查更新组合卡片
-    // ========================================================================
-
-    private var controlListCard: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 9) {
-                Image(systemName: "sunrise.fill")
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(Color.accentColor)
-                    .frame(width: 18)
-
-                Text("开机自动启动")
-                    .font(.system(size: 12.5, weight: .medium))
-
-                Spacer()
-
-                Toggle("", isOn: Binding(
-                    get: { appState.launchAtLoginEnabled },
-                    set: { appState.setLaunchAtLogin($0) }
-                ))
-                .toggleStyle(.switch)
-                .labelsHidden()
-                .controlSize(.mini)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
-
-            if let error = appState.launchAtLoginError {
-                Text(error)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.orange)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 7)
-            }
-
-            Divider()
-                .opacity(0.45)
-                .padding(.horizontal, 12)
-
-            HStack(spacing: 9) {
-                Image(systemName: "keyboard")
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(Color.accentColor)
-                    .frame(width: 18)
-
-                Text("全部最小化")
-                    .font(.system(size: 12.5, weight: .medium))
-
-                Spacer()
-
-                Text(appState.minimizeAllHotkeyPreset.displaySymbol)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-
-                Toggle("", isOn: $appState.minimizeAllHotkeyEnabled)
-                    .toggleStyle(.switch)
-                    .labelsHidden()
-                    .controlSize(.mini)
-                    .accessibilityLabel("启用全部最小化快捷键")
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
-
-            Divider()
-                .opacity(0.45)
-                .padding(.horizontal, 12)
-
-            Button {
-                appState.checkForUpdates()
-            } label: {
-                HStack(spacing: 9) {
-                    if case .checking = appState.updateStatus {
-                        ProgressView()
-                            .controlSize(.mini)
-                            .frame(width: 18)
-                    } else {
-                        Image(systemName: "arrow.triangle.2.circlepath")
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(Color.accentColor)
-                            .frame(width: 18)
-                    }
-
-                    Text("检查更新")
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(.primary)
-
-                    Spacer()
-
-                    Text(updateRowStatusText)
-                        .font(.system(size: 11))
-                        .foregroundStyle(updateRowStatusColor)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 9)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(appState.updateStatus.isBusy)
-
-            if let lastAction = appState.lastAction {
-                Divider()
-                    .opacity(0.45)
-                    .padding(.horizontal, 12)
-
-                HStack(spacing: 7) {
-                    Image(systemName: "clock")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.tertiary)
-                        .frame(width: 18)
-                    Text(actionSummaryText(for: lastAction))
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Spacer()
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7.5)
-            }
-        }
-        .background(cardBackground)
-        .overlay(cardBorder)
-    }
-
-    private var updateRowStatusText: String {
-        switch appState.updateStatus {
-        case .idle:
-            "v\(appState.currentVersionString)"
-        case .checking:
-            "检查中…"
-        case .upToDate:
-            "v\(appState.currentVersionString) · 已是最新"
-        case .updateAvailable(let info):
-            "有新版 \(info.tagName)"
-        case .downloading(let progress, _):
-            "下载中 \(Int((progress * 100).rounded()))%"
-        case .installing:
-            "安装中…"
-        case .failed:
-            "点击重试"
-        }
-    }
-
-    private var updateRowStatusColor: Color {
-        switch appState.updateStatus {
-        case .updateAvailable:
-            Color.accentColor
-        case .upToDate:
-            .green
-        case .failed:
-            .red
-        default:
-            .secondary
-        }
-    }
-
-    // ========================================================================
-    // 6. 底部精致操作区（偏好设置 / 退出应用）
+    // 5. 底部精简操作区（支持作者 · 偏好设置 · 退出应用）
     // ========================================================================
 
     private var actionFooterCard: some View {
         VStack(spacing: 2) {
             PopoverMenuRow(
+                title: "支持作者",
+                systemImage: "star.fill",
+                trailingHint: "点个 Star ↗",
+                style: .support
+            ) {
+                appState.openGitHubRepository()
+            }
+            .help("前往 GitHub 仓库为 ClickAgain 点亮 Star")
+
+            Divider()
+                .opacity(0.35)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 2)
+
+            PopoverMenuRow(
                 title: "偏好设置…",
                 systemImage: "slider.horizontal.3",
-                shortcutHint: "⌘,"
+                trailingHint: "⌘,"
             ) {
                 openSettingsWindow()
             }
@@ -471,8 +299,8 @@ struct MenuBarPopoverView: View {
             PopoverMenuRow(
                 title: "退出应用",
                 systemImage: "power",
-                shortcutHint: "⌘Q",
-                isDestructive: true
+                trailingHint: "⌘Q",
+                style: .destructive
             ) {
                 NSApplication.shared.terminate(nil)
             }
@@ -488,30 +316,13 @@ struct MenuBarPopoverView: View {
     // ========================================================================
 
     private var cardBackground: some View {
-        RoundedRectangle(cornerRadius: 12, style: .continuous)
+        RoundedRectangle(cornerRadius: 11, style: .continuous)
             .fill(Color.primary.opacity(0.042))
     }
 
     private var cardBorder: some View {
-        RoundedRectangle(cornerRadius: 12, style: .continuous)
+        RoundedRectangle(cornerRadius: 11, style: .continuous)
             .strokeBorder(Color.primary.opacity(0.075), lineWidth: 0.75)
-    }
-
-    private func actionSummaryText(for record: LastActionRecord) -> String {
-        switch record.result {
-        case .minimized(let count):
-            "已最小化 \(record.appName)（\(count) 个窗口）"
-        case .hidApplication:
-            "已隐藏 \(record.appName)"
-        case .skippedNoVisibleWindow:
-            "\(record.appName) 当前无可见窗口"
-        case .skippedFullscreenOnly:
-            "已跳过全屏窗口 \(record.appName)"
-        case .restored(let count):
-            "已还原 \(record.appName)（\(count) 个窗口）"
-        case .failed:
-            "操作 \(record.appName) 失败"
-        }
     }
 
     private func openSettingsWindow() {
@@ -535,15 +346,15 @@ private struct ModeOptionTile: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 5.5) {
                 HStack {
                     Image(systemName: systemImage)
-                        .font(.system(size: 13.5, weight: .semibold))
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(isSelected ? Color.accentColor : .secondary)
                     Spacer()
                     if isSelected {
                         Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 13))
+                            .font(.system(size: 12.5))
                             .foregroundStyle(Color.accentColor)
                     }
                 }
@@ -557,10 +368,10 @@ private struct ModeOptionTile: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .padding(10)
+            .padding(9.5)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                RoundedRectangle(cornerRadius: 10.5, style: .continuous)
                     .fill(
                         isSelected
                             ? Color.accentColor.opacity(0.10)
@@ -568,13 +379,13 @@ private struct ModeOptionTile: View {
                     )
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                RoundedRectangle(cornerRadius: 10.5, style: .continuous)
                     .strokeBorder(
                         isSelected ? Color.accentColor.opacity(0.38) : Color.primary.opacity(0.075),
                         lineWidth: isSelected ? 1.1 : 0.75
                     )
             )
-            .contentShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 10.5, style: .continuous))
         }
         .buttonStyle(.plain)
         .onHover { hovering in
@@ -584,36 +395,74 @@ private struct ModeOptionTile: View {
 }
 
 // ============================================================================
-// 极简底部菜单操作行
+// 精简底部菜单操作行
 // ============================================================================
 
 private struct PopoverMenuRow: View {
+    enum RowStyle {
+        case standard
+        case support
+        case destructive
+    }
+
     let title: String
     let systemImage: String
-    var shortcutHint: String? = nil
-    var isDestructive: Bool = false
+    var trailingHint: String? = nil
+    var style: RowStyle = .standard
     let action: () -> Void
 
     @State private var isHovering = false
+
+    private var iconColor: Color {
+        switch style {
+        case .standard:
+            .secondary
+        case .support:
+            .orange
+        case .destructive:
+            isHovering ? .red : .secondary
+        }
+    }
+
+    private var titleColor: Color {
+        switch style {
+        case .standard, .support:
+            .primary
+        case .destructive:
+            isHovering ? .red : .primary
+        }
+    }
+
+    private var hoverBackground: Color {
+        guard isHovering else { return .clear }
+        switch style {
+        case .standard:
+            return Color.primary.opacity(0.07)
+        case .support:
+            return Color.orange.opacity(0.11)
+        case .destructive:
+            return Color.red.opacity(0.10)
+        }
+    }
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(isDestructive && isHovering ? .red : .secondary)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(iconColor)
                     .frame(width: 18, alignment: .center)
 
                 Text(title)
                     .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(isDestructive && isHovering ? .red : .primary)
+                    .foregroundStyle(titleColor)
 
                 Spacer()
 
-                if let shortcutHint {
-                    Text(shortcutHint)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.tertiary)
+                if let trailingHint {
+                    Text(trailingHint)
+                        .font(.system(size: 10.5, weight: style == .support ? .medium : .regular))
+                        .foregroundStyle(style == .support ? Color.orange.opacity(0.9) : Color.secondary.opacity(0.75))
                 }
             }
             .padding(.horizontal, 9)
@@ -621,11 +470,7 @@ private struct PopoverMenuRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(
-                        isHovering
-                            ? (isDestructive ? Color.red.opacity(0.10) : Color.primary.opacity(0.07))
-                            : .clear
-                    )
+                    .fill(hoverBackground)
             )
             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }

@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 CoreGraphics (CGEventTap)、AppKit (NSWorkspace)、DockInspector、WindowController 与 ClickDecisionPolicy
-// [OUTPUT]: 提供全局鼠标事件监听引擎 DockClickEngine：捕获 Dock 单击触发多窗口同时最小化/隐藏、登记并同刻一键还原全部最小化窗口、执行全部最小化批量动作
+// [OUTPUT]: 提供全局鼠标事件监听引擎 DockClickEngine：捕获 Dock 左键单击触发多窗口同时最小化/隐藏、同刻一键还原、鼠标中键点击 Dock 新开窗口与全部最小化批量动作
 // [POS]: Core 模块的运行时编排器，由 AppState 持有并控制启停，另由 GlobalHotkeyCenter 触发 performMinimizeAll
 // [PROTOCOL]: Update this header on change, then check GEMINI.md
 
@@ -31,6 +31,9 @@ final class DockClickEngine {
     private var pendingExecutionTask: Task<Void, Never>?
     private var pendingRestoreCandidate: RestoreCandidateRecord?
     private var pendingRestoreTask: Task<Void, Never>?
+    private var pendingMiddleDownRecord: MiddleClickDownRecord?
+    private var lastMiddleTriggeredByKey: [String: TimeInterval] = [:]
+    private var pendingMiddleExecutionTask: Task<Void, Never>?
     private var minimizeAllTask: Task<Void, Never>?
 
     /// 登记由 ClickAgain 最小化的窗口，用于“再次点击 Dock 图标时一次性全部还原”。
@@ -83,6 +86,8 @@ final class DockClickEngine {
         let mask =
             (CGEventMask(1) << CGEventType.leftMouseDown.rawValue)
             | (CGEventMask(1) << CGEventType.leftMouseUp.rawValue)
+            | (CGEventMask(1) << CGEventType.otherMouseDown.rawValue)
+            | (CGEventMask(1) << CGEventType.otherMouseUp.rawValue)
 
         let userInfo = Unmanaged.passUnretained(self).toOpaque()
 
@@ -117,10 +122,13 @@ final class DockClickEngine {
         pendingExecutionTask = nil
         pendingRestoreTask?.cancel()
         pendingRestoreTask = nil
+        pendingMiddleExecutionTask?.cancel()
+        pendingMiddleExecutionTask = nil
         minimizeAllTask?.cancel()
         minimizeAllTask = nil
         pendingDownRecord = nil
         pendingRestoreCandidate = nil
+        pendingMiddleDownRecord = nil
         removeWakeObserver()
         stopEventTapOnly()
         status = .stopped
@@ -163,6 +171,7 @@ final class DockClickEngine {
         dockInspector.invalidateDockCache()
         pendingDownRecord = nil
         pendingRestoreCandidate = nil
+        pendingMiddleDownRecord = nil
         guard config.isEnabled, AccessibilityPermission.isTrusted else { return }
         if let tap = eventTap {
             CGEvent.tapEnable(tap: tap, enable: true)
@@ -185,6 +194,7 @@ final class DockClickEngine {
         let location = event.location
         let modifiers = ModifierMask(cgEventFlags: event.flags)
         let clickCount = event.getIntegerValueField(.mouseEventClickState)
+        let buttonNumber = event.getIntegerValueField(.mouseEventButtonNumber)
 
         let engine = Unmanaged<DockClickEngine>.fromOpaque(userInfo).takeUnretainedValue()
         MainActor.assumeIsolated {
@@ -192,7 +202,8 @@ final class DockClickEngine {
                 type: type,
                 location: location,
                 modifiers: modifiers,
-                clickCount: clickCount
+                clickCount: clickCount,
+                buttonNumber: buttonNumber
             )
         }
         return Unmanaged.passUnretained(event)
@@ -202,7 +213,8 @@ final class DockClickEngine {
         type: CGEventType,
         location: CGPoint,
         modifiers: ModifierMask,
-        clickCount: Int64
+        clickCount: Int64,
+        buttonNumber: Int64
     ) {
         // 关键容错：系统在超时或负载高峰时可能临时禁用 EventTap，必须立即恢复
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
@@ -212,6 +224,7 @@ final class DockClickEngine {
             }
             pendingDownRecord = nil
             pendingRestoreCandidate = nil
+            pendingMiddleDownRecord = nil
             return
         }
 
@@ -220,6 +233,10 @@ final class DockClickEngine {
             handleLeftMouseDown(location: location, modifiers: modifiers, clickCount: clickCount)
         case .leftMouseUp:
             handleLeftMouseUp(location: location, modifiers: modifiers)
+        case .otherMouseDown where buttonNumber == 2:
+            handleMiddleMouseDown(location: location, modifiers: modifiers, clickCount: clickCount)
+        case .otherMouseUp where buttonNumber == 2:
+            handleMiddleMouseUp(location: location, modifiers: modifiers)
         default:
             break
         }
@@ -369,6 +386,96 @@ final class DockClickEngine {
             )
             self.onActionExecuted?(record)
         }
+    }
+
+    // ========================================================================
+    // 鼠标中键点击 Dock 图标：新开一个窗口
+    // ========================================================================
+
+    private func handleMiddleMouseDown(location: CGPoint, modifiers: ModifierMask, clickCount: Int64) {
+        pendingMiddleDownRecord = nil
+
+        guard config.isEnabled, config.middleClickNewWindowEnabled else { return }
+
+        let screenBounds = dockInspector.activeDisplayBounds()
+        guard ClickDecisionPolicy.isNearAnyScreenEdge(point: location, screenBounds: screenBounds) else {
+            return
+        }
+
+        let dockItem = dockInspector.dockItem(at: location)
+        let downTimestamp = ProcessInfo.processInfo.systemUptime
+        let evaluation = ClickDecisionPolicy.evaluateMiddleMouseDown(
+            location: location,
+            timestamp: downTimestamp,
+            clickCount: clickCount,
+            modifiers: modifiers,
+            dockItem: dockItem,
+            config: config
+        )
+
+        switch evaluation {
+        case .success(let record):
+            pendingMiddleDownRecord = record
+        case .failure(let reason):
+            if dockItem?.isApplicationDockItem == true {
+                Self.logger.debug("忽略中键 Dock 按下: \(reason.rawValue, privacy: .public)")
+            }
+        }
+    }
+
+    private func handleMiddleMouseUp(location: CGPoint, modifiers: ModifierMask) {
+        guard let downRecord = pendingMiddleDownRecord else { return }
+        pendingMiddleDownRecord = nil
+
+        let upTimestamp = ProcessInfo.processInfo.systemUptime
+        let releaseDockItem = dockInspector.dockItem(at: location)
+        let cooldownKey = middleClickCooldownKey(for: downRecord.dockItem)
+        let lastTriggered = lastMiddleTriggeredByKey[cooldownKey]
+
+        let evaluation = ClickDecisionPolicy.evaluateMiddleMouseUp(
+            downRecord: downRecord,
+            upLocation: location,
+            upTimestamp: upTimestamp,
+            modifiers: modifiers,
+            releaseDockItem: releaseDockItem,
+            lastTriggeredTimestamp: lastTriggered,
+            config: config
+        )
+
+        switch evaluation {
+        case .success(let targetDockItem):
+            lastMiddleTriggeredByKey[cooldownKey] = upTimestamp
+            scheduleMiddleClickNewWindow(for: targetDockItem)
+        case .failure(let reason):
+            Self.logger.debug("忽略中键 Dock 抬起: \(reason.rawValue, privacy: .public)")
+        }
+    }
+
+    private func scheduleMiddleClickNewWindow(for dockItem: DockItemInfo) {
+        pendingMiddleExecutionTask?.cancel()
+        pendingMiddleExecutionTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.postClickExecutionDelay)
+            guard !Task.isCancelled, let self else { return }
+
+            let outcome = await self.windowController.openNewWindow(for: dockItem)
+            let record = LastActionRecord(
+                appName: outcome.appName,
+                bundleIdentifier: outcome.bundleIdentifier,
+                result: outcome.result,
+                timestamp: Date()
+            )
+            self.onActionExecuted?(record)
+        }
+    }
+
+    private func middleClickCooldownKey(for dockItem: DockItemInfo) -> String {
+        if let bundleID = dockItem.resolvedBundleIdentifier?.lowercased(), !bundleID.isEmpty {
+            return bundleID
+        }
+        if let url = dockItem.bundleURL?.standardizedFileURL.path, !url.isEmpty {
+            return url
+        }
+        return dockItem.title?.lowercased() ?? "unknown"
     }
 
     // ========================================================================

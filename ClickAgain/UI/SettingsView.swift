@@ -1,6 +1,6 @@
-// [INPUT]: 依赖 SwiftUI、AppKit (NSOpenPanel)、UniformTypeIdentifiers、App/AppState、StatusBadgeView 与 StudioAttributionView
-// [OUTPUT]: 提供完整的原生 macOS 偏好设置、权限引导与关于窗口 SettingsView（含全部最小化快捷键配置）
-// [POS]: UI 模块的深度配置视图，管理行为模式、全部最小化、排除应用列表、辅助功能权限诊断与产品介绍
+// [INPUT]: 依赖 SwiftUI、AppKit (NSOpenPanel)、UniformTypeIdentifiers、App/AppState、MenuBarIconPickerSection、StatusBadgeView 与 StudioAttributionView
+// [OUTPUT]: 提供完整的原生 macOS 偏好设置、权限引导与关于窗口 SettingsView（含中键新开窗口、状态栏图标画廊、全部最小化快捷键、实时更新、开源致谢与灵感提供）
+// [POS]: UI 模块的深度配置视图，承载所有偏好开关、排除应用列表、辅助功能权限诊断、在线更新与开源致谢
 // [PROTOCOL]: Update this header on change, then check GEMINI.md
 
 import AppKit
@@ -45,8 +45,8 @@ struct SettingsView: View {
                     Label("关于", systemImage: "info.circle")
                 }
         }
-        .padding(20)
-        .frame(width: 480, height: 390)
+        .padding(18)
+        .frame(width: 520, height: 500)
         .onAppear {
             appState.refreshPermissionStatus()
             runningApps = appState.runningRegularApps()
@@ -57,7 +57,7 @@ struct SettingsView: View {
     }
 
     // ========================================================================
-    // 标签 1：通用与行为模式
+    // 标签 1：通用与行为模式（含中键新开窗口、状态栏图标切换与全部最小化）
     // ========================================================================
 
     private var generalTab: some View {
@@ -79,10 +79,8 @@ struct SettingsView: View {
 
                 Picker("触发方式", selection: $appState.behavior) {
                     ForEach(MinimizeBehavior.allCases) { mode in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(mode.title)
-                        }
-                        .tag(mode)
+                        Text(mode.title)
+                            .tag(mode)
                     }
                 }
                 .pickerStyle(.radioGroup)
@@ -104,6 +102,21 @@ struct SettingsView: View {
             } header: {
                 Text("窗口行为")
             }
+
+            Section {
+                Toggle(isOn: $appState.middleClickNewWindowEnabled) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("鼠标中键点击 Dock 图标新开窗口")
+                        Text("中键点击访达、Safari、Chrome、Edge 等应用图标时自动新建窗口；未运行的应用将直接启动")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            } header: {
+                Text("中键快捷操作")
+            }
+
+            MenuBarIconPickerSection(appState: appState)
 
             Section {
                 Toggle(isOn: $appState.minimizeAllHotkeyEnabled) {
@@ -228,7 +241,7 @@ struct SettingsView: View {
     // ========================================================================
 
     private var permissionsTab: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("辅助功能权限")
@@ -265,6 +278,23 @@ struct SettingsView: View {
                 )
             }
 
+            if let lastAction = appState.lastAction {
+                HStack(spacing: 8) {
+                    Image(systemName: "clock")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text("最近操作：\(actionSummaryText(for: lastAction))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer()
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
+            }
+
             Spacer()
 
             HStack {
@@ -284,43 +314,136 @@ struct SettingsView: View {
     }
 
     // ========================================================================
-    // 标签 4：软件介绍、实时更新与关于
+    // 标签 4：软件介绍、实时更新与开源致谢
     // ========================================================================
 
     private var aboutTab: some View {
-        VStack(spacing: 14) {
-            Spacer(minLength: 4)
+        ScrollView {
+            VStack(spacing: 12) {
+                Image(nsImage: NSApplication.shared.applicationIconImage)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 60, height: 60)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .shadow(color: .black.opacity(0.10), radius: 5, y: 2.5)
+                    .padding(.top, 4)
 
-            Image(nsImage: NSApplication.shared.applicationIconImage)
-                .resizable()
-                .interpolation(.high)
-                .frame(width: 68, height: 68)
-                .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-                .shadow(color: .black.opacity(0.10), radius: 6, y: 3)
+                VStack(spacing: 3) {
+                    Text("ClickAgain")
+                        .font(.title3.weight(.semibold))
+                    Text("当前版本 v\(appVersionText)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
 
-            VStack(spacing: 4) {
-                Text("ClickAgain")
-                    .font(.title2.weight(.semibold))
-                Text("当前版本 v\(appVersionText)")
+                Text("再次点击程序坞（Dock）中已激活应用的图标，即可自动最小化窗口或隐藏到后台，亦支持鼠标中键快速新开窗口。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 20)
+
+                HStack(spacing: 12) {
+                    StudioAttributionView(font: .caption)
+
+                    Button {
+                        appState.openGitHubRepository()
+                    } label: {
+                        Label("GitHub 点个 Star", systemImage: "star.fill")
+                            .font(.caption.weight(.medium))
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(.orange)
+                    .controlSize(.small)
+                }
+
+                aboutUpdateCard
+
+                openSourceAttributionCard
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private var openSourceAttributionCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "heart.text.square.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.pink)
+                Text("开源致谢")
+                    .font(.caption.weight(.semibold))
+                Spacer()
             }
 
-            Text("再次点击程序坞（Dock）中已激活应用的图标，即可自动最小化窗口或隐藏到后台，让 macOS 拥有如 Windows 任务栏般自然顺手的窗口收起体验。")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 24)
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2.5) {
+                    HStack(spacing: 6) {
+                        Text("Status Trio")
+                            .font(.caption.weight(.semibold))
+                        Text("Apache-2.0")
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1.5)
+                            .background(.quaternary.opacity(0.8), in: Capsule())
+                    }
 
-            StudioAttributionView(font: .subheadline)
+                    Text("iPhone Duo 融合状态栏图标视觉几何与交互灵感源自 lingyired/status-trio。")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
 
-            aboutUpdateCard
-                .padding(.horizontal, 18)
+                Spacer(minLength: 6)
 
-            Spacer(minLength: 4)
+                Button {
+                    appState.openStatusTrioRepository()
+                } label: {
+                    Text("访问项目 ↗")
+                        .font(.caption2.weight(.medium))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+            }
+
+            Divider()
+                .opacity(0.4)
+
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2.5) {
+                    HStack(spacing: 6) {
+                        Text("Panstanic")
+                            .font(.caption.weight(.semibold))
+                        Text("灵感提供")
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1.5)
+                            .background(.quaternary.opacity(0.8), in: Capsule())
+                    }
+
+                    Text("产品体验细节与创意灵感来源。")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer(minLength: 6)
+
+                Button {
+                    appState.openInspirationWebsite()
+                } label: {
+                    Text("访问网站 ↗")
+                        .font(.caption2.weight(.medium))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(12)
+        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     @ViewBuilder
@@ -430,9 +553,28 @@ struct SettingsView: View {
     }
 
     private var appVersionText: String {
-        let shortVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.0"
-        let buildNumber = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "5"
+        let shortVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.1.1"
+        let buildNumber = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "6"
         return "\(shortVersion) (\(buildNumber))"
+    }
+
+    private func actionSummaryText(for record: LastActionRecord) -> String {
+        switch record.result {
+        case .minimized(let count):
+            "已最小化 \(record.appName)（\(count) 个窗口）"
+        case .hidApplication:
+            "已隐藏 \(record.appName)"
+        case .skippedNoVisibleWindow:
+            "\(record.appName) 当前无可见窗口"
+        case .skippedFullscreenOnly:
+            "已跳过全屏窗口 \(record.appName)"
+        case .restored(let count):
+            "已还原 \(record.appName)（\(count) 个窗口）"
+        case .openedNewWindow:
+            "已为 \(record.appName) 新建窗口"
+        case .failed:
+            "操作 \(record.appName) 失败"
+        }
     }
 
     private func stepRow(number: String, title: String, detail: String) -> some View {

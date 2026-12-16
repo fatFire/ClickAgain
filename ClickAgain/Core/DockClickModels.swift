@@ -103,6 +103,7 @@ struct ClickPolicyConfig: Sendable, Equatable {
     var maxClickDuration: TimeInterval
     var cooldownInterval: TimeInterval
     var fallbackToHideWhenUnminimizable: Bool
+    var middleClickNewWindowEnabled: Bool
 
     static let `default` = ClickPolicyConfig(
         isEnabled: true,
@@ -111,7 +112,8 @@ struct ClickPolicyConfig: Sendable, Equatable {
         maxDragDistance: 8,
         maxClickDuration: 0.45,
         cooldownInterval: 0.30,
-        fallbackToHideWhenUnminimizable: true
+        fallbackToHideWhenUnminimizable: true,
+        middleClickNewWindowEnabled: false
     )
 }
 
@@ -129,6 +131,13 @@ struct RestoreCandidateRecord: Sendable, Equatable {
     let location: CGPoint
     let timestamp: TimeInterval
     let targetApp: RunningAppSnapshot
+    let dockItem: DockItemInfo
+}
+
+/// 一次鼠标中键按下 Dock 应用图标的追踪记录，用于与中键抬起配对并触发新开窗口。
+struct MiddleClickDownRecord: Sendable, Equatable {
+    let location: CGPoint
+    let timestamp: TimeInterval
     let dockItem: DockItemInfo
 }
 
@@ -154,6 +163,7 @@ enum IgnoreReason: String, Error, Sendable, Equatable {
     case differentDockItemOnRelease
     case cooldownActive
     case noTrackedWindows
+    case middleClickDisabled
 }
 
 // ============================================================================
@@ -181,13 +191,14 @@ enum EngineStatus: Sendable, Equatable {
     }
 }
 
-/// 执行窗口最小化/隐藏后的结果反馈。
+/// 执行窗口最小化/隐藏/新开窗口后的结果反馈。
 enum WindowActionResult: Sendable, Equatable {
     case minimized(windowCount: Int)
     case hidApplication
     case skippedNoVisibleWindow
     case skippedFullscreenOnly
     case restored(windowCount: Int)
+    case openedNewWindow
     case failed(String)
 }
 

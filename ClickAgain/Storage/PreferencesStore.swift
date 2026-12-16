@@ -1,6 +1,6 @@
-// [INPUT]: 依赖 Foundation (UserDefaults)、Core/DockClickModels (MinimizeBehavior, ClickPolicyConfig) 与 Core/GlobalHotkeyCenter (GlobalHotkeyPreset)
-// [OUTPUT]: 提供用户偏好持久化模型 ExcludedAppEntry 与存储封装 PreferencesStore（开关、动作模式、回退隐藏、排除名单与全部最小化快捷键）
-// [POS]: Storage 模块的唯一持久化入口，由 AppState 读取并同步给 DockClickEngine 与 GlobalHotkeyCenter
+// [INPUT]: 依赖 Foundation (UserDefaults)、Core/DockClickModels (MinimizeBehavior, ClickPolicyConfig)、Core/GlobalHotkeyCenter (GlobalHotkeyPreset) 与 Core/StatusTrioIconRenderer (MenuBarIconStyle)
+// [OUTPUT]: 提供用户偏好持久化模型 ExcludedAppEntry 与存储封装 PreferencesStore（开关、动作模式、回退隐藏、排除名单、中键新开窗口、菜单栏图标风格与全部最小化快捷键）
+// [POS]: Storage 模块的唯一持久化入口，由 AppState 读取并同步给 DockClickEngine、GlobalHotkeyCenter 与菜单栏图标渲染器
 // [PROTOCOL]: Update this header on change, then check GEMINI.md
 
 import Foundation
@@ -30,6 +30,9 @@ final class PreferencesStore {
         static let hasLaunchedBefore = "clickagain.hasLaunchedBefore"
         static let minimizeAllHotkeyEnabled = "clickagain.minimizeAllHotkeyEnabled"
         static let minimizeAllHotkeyPreset = "clickagain.minimizeAllHotkeyPreset"
+        static let middleClickNewWindowEnabled = "clickagain.middleClickNewWindowEnabled"
+        static let menuBarIconStyle = "clickagain.menuBarIconStyle"
+        static let statusTrioIconOptions = "clickagain.statusTrioIconOptions"
     }
 
     private let defaults: UserDefaults
@@ -115,6 +118,42 @@ final class PreferencesStore {
         }
     }
 
+    /// 鼠标中键点击 Dock 图标新开窗口开关（默认关闭）。
+    var middleClickNewWindowEnabled: Bool {
+        get { defaults.bool(forKey: Key.middleClickNewWindowEnabled) }
+        set { defaults.set(newValue, forKey: Key.middleClickNewWindowEnabled) }
+    }
+
+    /// 菜单栏常驻图标风格（默认使用 ClickAgain 经典图标，可切换为 iPhone Duo 融合信号图标）。
+    var menuBarIconStyle: MenuBarIconStyle {
+        get {
+            guard let raw = defaults.string(forKey: Key.menuBarIconStyle),
+                  let style = MenuBarIconStyle(rawValue: raw) else {
+                return .classic
+            }
+            return style
+        }
+        set {
+            defaults.set(newValue.rawValue, forKey: Key.menuBarIconStyle)
+        }
+    }
+
+    /// Status Trio 多样式组合配置（外框形状、中央内容、底部音量与顶部标识）。
+    var statusTrioIconOptions: StatusTrioIconOptions {
+        get {
+            guard let data = defaults.data(forKey: Key.statusTrioIconOptions),
+                  let decoded = try? JSONDecoder().decode(StatusTrioIconOptions.self, from: data) else {
+                return .classicDuo
+            }
+            return decoded
+        }
+        set {
+            if let encoded = try? JSONEncoder().encode(newValue) {
+                defaults.set(encoded, forKey: Key.statusTrioIconOptions)
+            }
+        }
+    }
+
     /// 组装传递给核心判定引擎的策略配置快照。
     func makePolicyConfig() -> ClickPolicyConfig {
         var config = ClickPolicyConfig.default
@@ -122,6 +161,7 @@ final class PreferencesStore {
         config.behavior = behavior
         config.excludedBundleIdentifiers = Set(excludedApps.map(\.bundleIdentifier))
         config.fallbackToHideWhenUnminimizable = fallbackToHideWhenUnminimizable
+        config.middleClickNewWindowEnabled = middleClickNewWindowEnabled
         return config
     }
 }

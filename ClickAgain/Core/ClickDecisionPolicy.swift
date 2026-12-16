@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Core/DockClickModels 中的值类型与配置定义
-// [OUTPUT]: 提供无副作用的 Dock 点击判定规则、三层应用匹配算法、屏幕边缘预过滤与最小化窗口还原判定函数
+// [OUTPUT]: 提供无副作用的 Dock 左键最小化/还原判定规则、鼠标中键新开窗口判定规则、三层应用匹配算法与屏幕边缘预过滤函数
 // [POS]: Core 模块的纯业务逻辑核心，被 DockClickEngine 调用并由 ClickDecisionPolicyTests 覆盖测试
 // [PROTOCOL]: Update this header on change, then check GEMINI.md
 
@@ -53,6 +53,30 @@ enum ClickDecisionPolicy {
            !dockTitle.isEmpty,
            !appName.isEmpty {
             return dockTitle.localizedCaseInsensitiveCompare(appName) == .orderedSame
+        }
+
+        return false
+    }
+
+    /// 三层匹配算法：判断两次读取到的 Dock 图标是否指向同一个应用程序。
+    static func matches(_ lhs: DockItemInfo, _ rhs: DockItemInfo) -> Bool {
+        if let leftBundleID = normalizedIdentifier(lhs.resolvedBundleIdentifier),
+           let rightBundleID = normalizedIdentifier(rhs.resolvedBundleIdentifier) {
+            return leftBundleID == rightBundleID
+        }
+
+        if let leftURL = normalizedURL(lhs.bundleURL),
+           let rightURL = normalizedURL(rhs.bundleURL) {
+            if leftURL == rightURL {
+                return true
+            }
+        }
+
+        if let leftTitle = lhs.title?.trimmingCharacters(in: .whitespacesAndNewlines),
+           let rightTitle = rhs.title?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !leftTitle.isEmpty,
+           !rightTitle.isEmpty {
+            return leftTitle.localizedCaseInsensitiveCompare(rightTitle) == .orderedSame
         }
 
         return false
@@ -244,6 +268,92 @@ enum ClickDecisionPolicy {
         }
 
         return .success(candidateRecord.targetApp)
+    }
+
+    // ========================================================================
+    // 鼠标中键点击 Dock 图标新开窗口判定
+    // ========================================================================
+
+    /// 评估鼠标中键按下事件是否应进入“新开窗口”跟踪。
+    /// 支持前台应用、后台应用与尚未启动的应用，不要求当前已运行或有可见窗口。
+    static func evaluateMiddleMouseDown(
+        location: CGPoint,
+        timestamp: TimeInterval,
+        clickCount: Int64,
+        modifiers: ModifierMask,
+        dockItem: DockItemInfo?,
+        config: ClickPolicyConfig
+    ) -> Result<MiddleClickDownRecord, IgnoreReason> {
+        guard config.isEnabled else {
+            return .failure(.disabled)
+        }
+        guard config.middleClickNewWindowEnabled else {
+            return .failure(.middleClickDisabled)
+        }
+        guard modifiers.intersection(.anyBlockingModifier).isEmpty else {
+            return .failure(.modifierHeld)
+        }
+        guard clickCount == 1 else {
+            return .failure(.notSingleClick)
+        }
+        guard let dockItem, dockItem.isApplicationDockItem else {
+            return .failure(.notDockApplicationItem)
+        }
+
+        return .success(
+            MiddleClickDownRecord(
+                location: location,
+                timestamp: timestamp,
+                dockItem: dockItem
+            )
+        )
+    }
+
+    /// 评估鼠标中键抬起事件是否构成一次有效的“新开窗口”点击。
+    static func evaluateMiddleMouseUp(
+        downRecord: MiddleClickDownRecord,
+        upLocation: CGPoint,
+        upTimestamp: TimeInterval,
+        modifiers: ModifierMask,
+        releaseDockItem: DockItemInfo?,
+        lastTriggeredTimestamp: TimeInterval?,
+        config: ClickPolicyConfig
+    ) -> Result<DockItemInfo, IgnoreReason> {
+        guard config.isEnabled else {
+            return .failure(.disabled)
+        }
+        guard config.middleClickNewWindowEnabled else {
+            return .failure(.middleClickDisabled)
+        }
+        guard modifiers.intersection(.anyBlockingModifier).isEmpty else {
+            return .failure(.modifierHeld)
+        }
+
+        let dragDistance = hypot(
+            upLocation.x - downRecord.location.x,
+            upLocation.y - downRecord.location.y
+        )
+        guard dragDistance <= config.maxDragDistance else {
+            return .failure(.dragExceeded)
+        }
+
+        let duration = upTimestamp - downRecord.timestamp
+        guard duration >= 0, duration <= config.maxClickDuration else {
+            return .failure(.longPressExceeded)
+        }
+
+        guard let releaseDockItem,
+              releaseDockItem.isApplicationDockItem,
+              matches(downRecord.dockItem, releaseDockItem) else {
+            return .failure(.differentDockItemOnRelease)
+        }
+
+        if let lastTriggeredTimestamp,
+           (upTimestamp - lastTriggeredTimestamp) < config.cooldownInterval {
+            return .failure(.cooldownActive)
+        }
+
+        return .success(releaseDockItem)
     }
 
     // ========================================================================
