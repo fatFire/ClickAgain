@@ -26,6 +26,7 @@
 
   <p>
     <a href="https://github.com/qingtengCHINA/ClickAgain/releases/latest">DMG をダウンロード</a> ·
+    <a href="https://clickagain.qingtengstudio.com/">公式サイト</a> ·
     <a href="https://qingtengstudio.com/">QingTengStudio</a> ·
     <a href="https://github.com/qingtengCHINA/ClickAgain/issues">不具合を報告</a>
   </p>

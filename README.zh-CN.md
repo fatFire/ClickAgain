@@ -26,7 +26,8 @@
 
   <p>
     <a href="https://github.com/qingtengCHINA/ClickAgain/releases/latest">下载最新 DMG</a> ·
-    <a href="https://qingtengstudio.com/">QingTengStudio 官网</a> ·
+    <a href="https://clickagain.qingtengstudio.com/">官网演示</a> ·
+    <a href="https://qingtengstudio.com/">QingTengStudio</a> ·
     <a href="https://github.com/qingtengCHINA/ClickAgain/issues">问题反馈</a>
   </p>
 </div>
