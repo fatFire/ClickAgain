@@ -1,0 +1,60 @@
+name: Build ClickAgain
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build universal macOS app
+    runs-on: macos-15
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Run unit tests
+        run: |
+          xcodebuild \
+            -project ClickAgain.xcodeproj \
+            -scheme ClickAgain \
+            -configuration Debug \
+            -destination 'platform=macOS' \
+            -derivedDataPath build-test \
+            test
+
+      - name: Build Release app (Universal)
+        run: ./scripts/build.sh --universal
+
+      - name: Package app
+        run: |
+          ditto -c -k --keepParent \
+            dist/ClickAgain.app \
+            dist/ClickAgain-custom-hotkey.zip
+          shasum -a 256 dist/ClickAgain-custom-hotkey.zip \
+            > dist/ClickAgain-custom-hotkey.zip.sha256
+          ls -lh dist/
+
+      - name: Upload app artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClickAgain-custom-hotkey
+          path: |
+            dist/ClickAgain-custom-hotkey.zip
+            dist/ClickAgain-custom-hotkey.zip.sha256
+          if-no-files-found: error
