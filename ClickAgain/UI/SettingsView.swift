@@ -1,9 +1,11 @@
 // [INPUT]: 依赖 SwiftUI、AppKit (NSOpenPanel)、UniformTypeIdentifiers、App/AppState、MenuBarIconPickerSection、StatusBadgeView 与 StudioAttributionView
-// [OUTPUT]: 提供完整的原生 macOS 偏好设置、权限引导与关于窗口 SettingsView（含中键新开窗口、状态栏图标画廊、全部最小化快捷键、实时更新、开源致谢与灵感提供）
+// [OUTPUT]: 提供完整的原生 macOS 偏好设置、权限引导与关于窗口 SettingsView（含中键新开窗口、状态栏图标画廊、全部最小化预设/自定义快捷键录制、实时更新、开源致谢与灵感提供）
 // [POS]: UI 模块的深度配置视图，承载所有偏好开关、排除应用列表、辅助功能权限诊断、在线更新与开源致谢
 // [PROTOCOL]: Update this header on change, then check GEMINI.md
 
 import AppKit
+import Carbon.HIToolbox
+import Observation
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -18,6 +20,7 @@ struct SettingsView: View {
     @Bindable var appState: AppState
     @State private var selectedTab: SettingsTab = .general
     @State private var runningApps: [ExcludedAppEntry] = []
+    @State private var hotkeyRecorder = HotkeyRecorder()
 
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -47,6 +50,9 @@ struct SettingsView: View {
         }
         .padding(18)
         .frame(width: 520, height: 500)
+        .onDisappear {
+            hotkeyRecorder.stop()
+        }
         .onAppear {
             appState.refreshPermissionStatus()
             runningApps = appState.runningRegularApps()
@@ -129,10 +135,55 @@ struct SettingsView: View {
                 }
 
                 if appState.minimizeAllHotkeyEnabled {
-                    Picker("快捷键", selection: $appState.minimizeAllHotkeyPreset) {
+                    Picker("快捷键", selection: hotkeySelectionBinding) {
                         ForEach(GlobalHotkeyPreset.allCases) { preset in
-                            Text(preset.displaySymbol).tag(preset)
+                            Text(preset.displaySymbol).tag(preset.rawValue)
                         }
+                        Text(customHotkeyPickerTitle).tag("custom")
+                    }
+
+                    if appState.minimizeAllHotkeyUsesCustom {
+                        HStack {
+                            Text("自定义快捷键")
+                            Spacer()
+                            Button {
+                                hotkeyRecorder.toggle { hotkey in
+                                    appState.minimizeAllCustomHotkey = hotkey
+                                    appState.minimizeAllHotkeyUsesCustom = true
+                                }
+                            } label: {
+                                Text(hotkeyRecorder.isRecording
+                                     ? "请按下组合键…"
+                                     : (appState.minimizeAllCustomHotkey?.displaySymbol ?? "点击录制"))
+                                    .font(.body.monospaced())
+                                    .frame(minWidth: 110)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(hotkeyRecorder.isRecording ? Color.orange : Color.accentColor)
+
+                            if appState.minimizeAllCustomHotkey != nil {
+                                Button("恢复默认") {
+                                    hotkeyRecorder.stop()
+                                    appState.minimizeAllHotkeyPreset = .controlOptionEscape
+                                    appState.minimizeAllHotkeyUsesCustom = false
+                                }
+                            }
+                        }
+
+                        Text(hotkeyRecorder.isRecording
+                             ? "按下带 ⌘、⌃ 或 ⌥ 的组合键完成录制（可再加 ⇧）；单独按 Esc 取消。"
+                             : "点击右侧按钮后直接按键盘录制，至少包含 ⌘、⌃、⌥ 之一。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    if appState.minimizeAllHotkeyRegistrationFailed {
+                        Label(
+                            "“\(appState.minimizeAllHotkeyDisplaySymbol)”注册失败，可能已被系统或其他应用占用，请换一个组合键。",
+                            systemImage: "exclamationmark.triangle.fill"
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.orange)
                     }
 
                     Text("快捷键受 ClickAgain 主开关与辅助功能权限共同控制，无需额外系统权限；最小化后的窗口可在下次点击其 Dock 图标时一键全部还原。")
@@ -160,6 +211,33 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    private var customHotkeyPickerTitle: String {
+        if let customHotkey = appState.minimizeAllCustomHotkey {
+            return "自定义（\(customHotkey.displaySymbol)）"
+        }
+        return "自定义…"
+    }
+
+    /// Picker 用字符串标签同时承载三个预设与“自定义”选项。
+    private var hotkeySelectionBinding: Binding<String> {
+        Binding(
+            get: {
+                appState.minimizeAllHotkeyUsesCustom
+                    ? "custom"
+                    : appState.minimizeAllHotkeyPreset.rawValue
+            },
+            set: { selection in
+                hotkeyRecorder.stop()
+                if selection == "custom" {
+                    appState.minimizeAllHotkeyUsesCustom = true
+                } else if let preset = GlobalHotkeyPreset(rawValue: selection) {
+                    appState.minimizeAllHotkeyPreset = preset
+                    appState.minimizeAllHotkeyUsesCustom = false
+                }
+            }
+        )
     }
 
     // ========================================================================
@@ -613,5 +691,76 @@ struct SettingsView: View {
 
         appState.addExcludedApp(bundleIdentifier: bundleID, displayName: displayName)
         runningApps = appState.runningRegularApps()
+    }
+}
+
+
+// ============================================================================
+// 自定义快捷键录制器（本地 keyDown 监听，不需要额外系统权限）
+// ============================================================================
+
+@MainActor
+@Observable
+final class HotkeyRecorder {
+    private(set) var isRecording = false
+    private var eventMonitor: Any?
+    private var onCapture: ((CustomGlobalHotkey) -> Void)?
+
+    func toggle(onCapture: @escaping (CustomGlobalHotkey) -> Void) {
+        if isRecording {
+            stop()
+        } else {
+            start(onCapture: onCapture)
+        }
+    }
+
+    func start(onCapture: @escaping (CustomGlobalHotkey) -> Void) {
+        stop()
+        self.onCapture = onCapture
+        isRecording = true
+        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            MainActor.assumeIsolated {
+                self?.handle(event)
+            }
+            // 录制期间吞掉按键，避免组合键同时触发设置窗口里的其他操作。
+            return nil
+        }
+    }
+
+    func stop() {
+        if let eventMonitor {
+            NSEvent.removeMonitor(eventMonitor)
+        }
+        eventMonitor = nil
+        onCapture = nil
+        isRecording = false
+    }
+
+    private func handle(_ event: NSEvent) {
+        let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+
+        // 单独按 Esc 取消；带修饰键的 Esc 本身仍可录制为组合键。
+        if Int(event.keyCode) == kVK_Escape, flags.isEmpty {
+            stop()
+            return
+        }
+
+        let carbonModifiers = CustomGlobalHotkey.carbonModifiers(from: flags)
+        let hotkey = CustomGlobalHotkey(
+            keyCode: UInt32(event.keyCode),
+            carbonModifiers: carbonModifiers,
+            keyDisplayName: CustomGlobalHotkey.keyDisplayName(
+                keyCode: event.keyCode,
+                charactersIgnoringModifiers: event.charactersIgnoringModifiers
+            )
+        )
+        guard hotkey.isValid else {
+            // 没有 ⌘/⌃/⌥ 时继续等待，避免把普通按键设成全局热键。
+            return
+        }
+
+        let capture = onCapture
+        stop()
+        capture?(hotkey)
     }
 }

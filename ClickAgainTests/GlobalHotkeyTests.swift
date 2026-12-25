@@ -1,8 +1,9 @@
 // [INPUT]: 依赖 Testing 框架、Carbon.HIToolbox (kVK 键码与修饰键常量) 与 @testable import ClickAgain
-// [OUTPUT]: 验证 GlobalHotkeyPreset 键码/修饰键映射、展示符号唯一性与全部最小化快捷键偏好持久化默认值
+// [OUTPUT]: 验证 GlobalHotkeyPreset 与 CustomGlobalHotkey 键码/修饰键映射、展示符号及全部最小化快捷键偏好持久化
 // [POS]: ClickAgainTests 模块的全局热键单元测试集
 // [PROTOCOL]: Update this header on change, then check GEMINI.md
 
+import AppKit
 import Carbon.HIToolbox
 import Foundation
 import Testing
@@ -38,6 +39,59 @@ struct GlobalHotkeyPresetTests {
     }
 }
 
+
+@Suite("CustomGlobalHotkey 自定义组合键")
+struct CustomGlobalHotkeyTests {
+
+    @Test("AppKit 修饰键正确转换成 Carbon 掩码并生成展示符号")
+    func modifierConversionAndDisplay() {
+        let modifiers = CustomGlobalHotkey.carbonModifiers(
+            from: [.command, .shift, .capsLock]
+        )
+        #expect(modifiers == UInt32(cmdKey | shiftKey))
+
+        let hotkey = CustomGlobalHotkey(
+            keyCode: UInt32(kVK_ANSI_M),
+            carbonModifiers: modifiers,
+            keyDisplayName: "M"
+        )
+        #expect(hotkey.isValid)
+        #expect(hotkey.displaySymbol == "⇧⌘M")
+    }
+
+    @Test("只有 Shift 或没有修饰键的组合键无效")
+    func invalidModifiers() {
+        let shiftOnly = CustomGlobalHotkey(
+            keyCode: UInt32(kVK_ANSI_M),
+            carbonModifiers: UInt32(shiftKey),
+            keyDisplayName: "M"
+        )
+        let plain = CustomGlobalHotkey(
+            keyCode: UInt32(kVK_ANSI_M),
+            carbonModifiers: 0,
+            keyDisplayName: "M"
+        )
+        #expect(!shiftOnly.isValid)
+        #expect(!plain.isValid)
+    }
+
+    @Test("特殊键与普通字符键展示名正确")
+    func keyDisplayNames() {
+        #expect(CustomGlobalHotkey.keyDisplayName(
+            keyCode: UInt16(kVK_Space),
+            charactersIgnoringModifiers: " "
+        ) == "Space")
+        #expect(CustomGlobalHotkey.keyDisplayName(
+            keyCode: UInt16(kVK_Escape),
+            charactersIgnoringModifiers: nil
+        ) == "Esc")
+        #expect(CustomGlobalHotkey.keyDisplayName(
+            keyCode: UInt16(kVK_ANSI_M),
+            charactersIgnoringModifiers: "m"
+        ) == "M")
+    }
+}
+
 // ============================================================================
 // 全部最小化快捷键偏好持久化测试
 // ============================================================================
@@ -55,13 +109,24 @@ struct GlobalHotkeyPreferencesTests {
         let store = PreferencesStore(defaults: defaults)
         #expect(store.minimizeAllHotkeyEnabled == false)
         #expect(store.minimizeAllHotkeyPreset == .controlOptionEscape)
+        #expect(store.minimizeAllHotkeyUsesCustom == false)
+        #expect(store.minimizeAllCustomHotkey == nil)
 
         store.minimizeAllHotkeyEnabled = true
         store.minimizeAllHotkeyPreset = .commandOptionControlM
+        store.minimizeAllHotkeyUsesCustom = true
+        store.minimizeAllCustomHotkey = CustomGlobalHotkey(
+            keyCode: UInt32(kVK_Space),
+            carbonModifiers: UInt32(controlKey | optionKey),
+            keyDisplayName: "Space"
+        )
 
         let reloaded = PreferencesStore(defaults: defaults)
         #expect(reloaded.minimizeAllHotkeyEnabled == true)
         #expect(reloaded.minimizeAllHotkeyPreset == .commandOptionControlM)
         #expect(reloaded.minimizeAllHotkeyPreset.carbonKeyCode == UInt32(kVK_ANSI_M))
+        #expect(reloaded.minimizeAllHotkeyUsesCustom == true)
+        #expect(reloaded.minimizeAllCustomHotkey?.keyCode == UInt32(kVK_Space))
+        #expect(reloaded.minimizeAllCustomHotkey?.displaySymbol == "⌃⌥Space")
     }
 }

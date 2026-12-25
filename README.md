@@ -61,7 +61,7 @@ On Windows, clicking an already-active app on the taskbar minimizes it right bac
 - **Customizable Status Trio Menu Bar Icon**
   - Switch between ClickAgain's classic Dock icon and live **iPhone Duo / Status Trio** combined status icons showing real-time Battery, Wi-Fi, Volume, and Input Source — with **5 curated presets** and **4 customization dimensions** (Circle / Rounded Square / Sharp Square, Wi-Fi / Battery % / Input Source, Dots / Continuous Arc volume, Top Charging Bolt / Top % / None). Clicking the icon still opens ClickAgain's control panel.
 - **Minimize All Windows with One Hotkey**
-  - One keystroke sweeps every visible standard window on the current Space into the Dock **simultaneously**. Defaults to `⌃⌥Esc` (switchable to `⌘⌥⌃M` or `⌘⌥⌃Esc`, off by default), built on Carbon global hotkeys with zero extra permissions.
+  - One keystroke sweeps every visible standard window on the current Space into the Dock **simultaneously**. Defaults to `⌃⌥Esc` (switchable to `⌘⌥⌃M`, `⌘⌥⌃Esc`, or a custom recorded shortcut, off by default), built on Carbon global hotkeys with zero extra permissions.
 - **Streamlined Native Menu Bar UI & One-Click Updates**
   - Focused, clutter-free SwiftUI + AppKit (`LSUIElement`) popover with one-tap mode switching, real-time GitHub Release checker & one-click atomic upgrade, per-app exclusion list, and native `SMAppService` Launch at Login.
 - **Private & Local-Only**

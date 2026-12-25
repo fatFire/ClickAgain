@@ -1,5 +1,5 @@
 // [INPUT]: 依赖 Observation、AppKit、Core 模块（引擎、权限、ReleaseUpdater、GlobalHotkeyCenter、StatusTrioMonitor 与 StatusTrioIconRenderer）、Storage/PreferencesStore、App/LaunchAtLoginManager
-// [OUTPUT]: 提供全局可观察应用状态协调器 AppState，统一驱动菜单栏界面、设置窗口、底层监听引擎、中键新开窗口、iPhone Duo 状态栏图标、全部最小化热键与在线更新流程
+// [OUTPUT]: 提供全局可观察应用状态协调器 AppState，统一驱动菜单栏界面、设置窗口、底层监听引擎、中键新开窗口、iPhone Duo 状态栏图标、全部最小化预设/自定义热键与在线更新流程
 // [POS]: App 模块的状态中枢，连接 SwiftUI 视图层、Dock 事件引擎、硬件状态监听器、全局热键与 GitHub Release 更新服务
 // [PROTOCOL]: Update this header on change, then check GEMINI.md
 
@@ -72,6 +72,30 @@ final class AppState {
         }
     }
 
+    var minimizeAllHotkeyUsesCustom: Bool {
+        didSet {
+            preferences.minimizeAllHotkeyUsesCustom = minimizeAllHotkeyUsesCustom
+            syncHotkeyRegistration()
+        }
+    }
+
+    var minimizeAllCustomHotkey: CustomGlobalHotkey? {
+        didSet {
+            preferences.minimizeAllCustomHotkey = minimizeAllCustomHotkey
+            syncHotkeyRegistration()
+        }
+    }
+
+    /// 当前组合键注册失败（通常是已被系统或其他应用占用）时为 true，供设置界面提示。
+    private(set) var minimizeAllHotkeyRegistrationFailed = false
+
+    var minimizeAllHotkeyDisplaySymbol: String {
+        if minimizeAllHotkeyUsesCustom {
+            return minimizeAllCustomHotkey?.displaySymbol ?? "未录制"
+        }
+        return minimizeAllHotkeyPreset.displaySymbol
+    }
+
     var middleClickNewWindowEnabled: Bool {
         didSet {
             preferences.middleClickNewWindowEnabled = middleClickNewWindowEnabled
@@ -123,6 +147,8 @@ final class AppState {
         self.excludedApps = preferences.excludedApps
         self.minimizeAllHotkeyEnabled = preferences.minimizeAllHotkeyEnabled
         self.minimizeAllHotkeyPreset = preferences.minimizeAllHotkeyPreset
+        self.minimizeAllHotkeyUsesCustom = preferences.minimizeAllHotkeyUsesCustom
+        self.minimizeAllCustomHotkey = preferences.minimizeAllCustomHotkey
         self.middleClickNewWindowEnabled = preferences.middleClickNewWindowEnabled
         self.menuBarIconStyle = preferences.menuBarIconStyle
         let initialTrioOptions = preferences.statusTrioIconOptions
@@ -365,7 +391,23 @@ final class AppState {
     private func syncHotkeyRegistration() {
         guard !isTestEnvironment else { return }
         let shouldRegister = isEnabled && minimizeAllHotkeyEnabled && hasAccessibilityPermission
-        hotkeyCenter.updateRegistration(preset: shouldRegister ? minimizeAllHotkeyPreset : nil)
+        guard shouldRegister else {
+            hotkeyCenter.updateRegistration(preset: nil)
+            minimizeAllHotkeyRegistrationFailed = false
+            return
+        }
+
+        if minimizeAllHotkeyUsesCustom {
+            guard let customHotkey = minimizeAllCustomHotkey, customHotkey.isValid else {
+                // 已选择自定义但尚未录制：不注册，也不算注册失败。
+                hotkeyCenter.updateRegistration(custom: nil)
+                minimizeAllHotkeyRegistrationFailed = false
+                return
+            }
+            minimizeAllHotkeyRegistrationFailed = !hotkeyCenter.updateRegistration(custom: customHotkey)
+        } else {
+            minimizeAllHotkeyRegistrationFailed = !hotkeyCenter.updateRegistration(preset: minimizeAllHotkeyPreset)
+        }
     }
 
     /// 仅当用户切换为 iPhone Duo 信号图标时才启动硬件监听器，默认图标下零额外系统开销。

@@ -1,4 +1,4 @@
-// [INPUT]: 依赖 Foundation (UserDefaults)、Core/DockClickModels (MinimizeBehavior, ClickPolicyConfig)、Core/GlobalHotkeyCenter (GlobalHotkeyPreset) 与 Core/StatusTrioIconRenderer (MenuBarIconStyle)
+// [INPUT]: 依赖 Foundation (UserDefaults)、Core/DockClickModels (MinimizeBehavior, ClickPolicyConfig)、Core/GlobalHotkeyCenter (GlobalHotkeyPreset, CustomGlobalHotkey) 与 Core/StatusTrioIconRenderer (MenuBarIconStyle)
 // [OUTPUT]: 提供用户偏好持久化模型 ExcludedAppEntry 与存储封装 PreferencesStore（开关、动作模式、回退隐藏、排除名单、中键新开窗口、菜单栏图标风格与全部最小化快捷键）
 // [POS]: Storage 模块的唯一持久化入口，由 AppState 读取并同步给 DockClickEngine、GlobalHotkeyCenter 与菜单栏图标渲染器
 // [PROTOCOL]: Update this header on change, then check GEMINI.md
@@ -30,6 +30,8 @@ final class PreferencesStore {
         static let hasLaunchedBefore = "clickagain.hasLaunchedBefore"
         static let minimizeAllHotkeyEnabled = "clickagain.minimizeAllHotkeyEnabled"
         static let minimizeAllHotkeyPreset = "clickagain.minimizeAllHotkeyPreset"
+        static let minimizeAllHotkeyUsesCustom = "clickagain.minimizeAllHotkeyUsesCustom"
+        static let minimizeAllCustomHotkey = "clickagain.minimizeAllCustomHotkey"
         static let middleClickNewWindowEnabled = "clickagain.middleClickNewWindowEnabled"
         static let menuBarIconStyle = "clickagain.menuBarIconStyle"
         static let statusTrioIconOptions = "clickagain.statusTrioIconOptions"
@@ -115,6 +117,31 @@ final class PreferencesStore {
         }
         set {
             defaults.set(newValue.rawValue, forKey: Key.minimizeAllHotkeyPreset)
+        }
+    }
+
+    /// 是否使用用户录制的自定义组合键（false 时使用上面的预设，兼容旧版本设置）。
+    var minimizeAllHotkeyUsesCustom: Bool {
+        get { defaults.bool(forKey: Key.minimizeAllHotkeyUsesCustom) }
+        set { defaults.set(newValue, forKey: Key.minimizeAllHotkeyUsesCustom) }
+    }
+
+    /// 用户录制的自定义组合键；尚未录制或数据损坏时为 nil。
+    var minimizeAllCustomHotkey: CustomGlobalHotkey? {
+        get {
+            guard let data = defaults.data(forKey: Key.minimizeAllCustomHotkey),
+                  let decoded = try? JSONDecoder().decode(CustomGlobalHotkey.self, from: data),
+                  decoded.isValid else {
+                return nil
+            }
+            return decoded
+        }
+        set {
+            if let newValue, let encoded = try? JSONEncoder().encode(newValue) {
+                defaults.set(encoded, forKey: Key.minimizeAllCustomHotkey)
+            } else {
+                defaults.removeObject(forKey: Key.minimizeAllCustomHotkey)
+            }
         }
     }
 
